@@ -1,9 +1,15 @@
 from django.urls import path
+
 from .views import (
-    ClientProfileListCreateView,
     ClientProfileDetailView,
-    GrantDraftListCreateView,
+    ClientProfileListCreateView,
+    DeadlineRemindersView,
     GrantDraftDetailView,
+    GrantDraftListCreateView,
+    ReportingRequirementCompleteView,
+    ReportingRequirementDetailView,
+    ReportingRequirementListCreateView,
+    UpcomingDeadlinesView,
 )
 
 urlpatterns = [
@@ -11,5 +17,12 @@ urlpatterns = [
     path('clients/<int:pk>/', ClientProfileDetailView.as_view()),
 
     path('grants/', GrantDraftListCreateView.as_view()),
+    path('grants/upcoming/', UpcomingDeadlinesView.as_view()),
     path('grants/<int:pk>/', GrantDraftDetailView.as_view()),
+
+    path('reminders/', DeadlineRemindersView.as_view()),
+
+    path('reporting/', ReportingRequirementListCreateView.as_view()),
+    path('reporting/<int:pk>/', ReportingRequirementDetailView.as_view()),
+    path('reporting/<int:pk>/complete/', ReportingRequirementCompleteView.as_view()),
 ]

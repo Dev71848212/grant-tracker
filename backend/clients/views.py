@@ -1,10 +1,56 @@
-from rest_framework import generics
-from .models import ClientProfile, GrantDraft
-from .serializers import ClientProfileSerializer, GrantDraftSerializer
+from datetime import timedelta
 
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import ClientProfile, GrantDraft, ReportingRequirement
+from .serializers import (
+    ClientProfileSerializer,
+    GrantDraftSerializer,
+    ReportingRequirementSerializer,
+)
+
+REMINDER_WINDOW_DAYS = 7
+TRUE_VALUES = {"1", "true", "yes"}
+
+
+def parse_positive_int(value, name, default=None, maximum=None):
+    if value in (None, ""):
+        return default
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValidationError({name: "Must be a whole number."})
+    if number < 0:
+        raise ValidationError({name: "Must be zero or greater."})
+    if maximum is not None and number > maximum:
+        raise ValidationError({name: f"Must be {maximum} or less."})
+    return number
+
+
+def grant_queryset():
+    return (
+        GrantDraft.objects.select_related("client")
+        .annotate(
+            open_reporting=Count(
+                "reporting_requirements",
+                filter=Q(reporting_requirements__is_complete=False),
+            )
+        )
+    )
+
+
+# ---------------------------------------------------------------------------
+# Client profiles (IR1, IR2)
+# ---------------------------------------------------------------------------
 
 class ClientProfileListCreateView(generics.ListCreateAPIView):
-    queryset = ClientProfile.objects.all()
+    queryset = ClientProfile.objects.order_by("organization_name", "id")
     serializer_class = ClientProfileSerializer
 
 
@@ -13,11 +59,193 @@ class ClientProfileDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ClientProfileSerializer
 
 
+# ---------------------------------------------------------------------------
+# Grant drafts, deadlines and status (IR3-IR6, ER1)
+# ---------------------------------------------------------------------------
+
 class GrantDraftListCreateView(generics.ListCreateAPIView):
-    queryset = GrantDraft.objects.all()
+    """
+    GET  /api/grants/?client=<id>&status=<status>
+    POST /api/grants/
+    Filtering happens in the database instead of in the browser (NFR1).
+    """
+
     serializer_class = GrantDraftSerializer
+
+    def get_queryset(self):
+        queryset = grant_queryset().order_by("-updated_at", "-id")
+
+        client_id = parse_positive_int(
+            self.request.query_params.get("client"), "client"
+        )
+        if client_id is not None:
+            queryset = queryset.filter(client_id=client_id)
+
+        status_value = self.request.query_params.get("status")
+        if status_value:
+            valid = {choice for choice, _ in GrantDraft.STATUS_CHOICES}
+            if status_value not in valid:
+                raise ValidationError(
+                    {"status": f"Must be one of: {', '.join(sorted(valid))}."}
+                )
+            queryset = queryset.filter(status=status_value)
+
+        return queryset
 
 
 class GrantDraftDetailView(generics.RetrieveUpdateDestroyAPIView):
-    queryset = GrantDraft.objects.all()
     serializer_class = GrantDraftSerializer
+
+    def get_queryset(self):
+        return grant_queryset()
+
+
+class UpcomingDeadlinesView(generics.ListAPIView):
+    """
+    GET /api/grants/upcoming/?client=<id>&days=<n>&include_overdue=true
+
+    Grants with a deadline that are still open (not Awarded or Declined),
+    soonest first. Without `days`, every future deadline is returned (ER1).
+    """
+
+    serializer_class = GrantDraftSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        params = self.request.query_params
+        today = timezone.localdate()
+
+        queryset = (
+            grant_queryset()
+            .filter(deadline__isnull=False)
+            .exclude(status__in=GrantDraft.CLOSED_STATUSES)
+        )
+
+        if params.get("include_overdue", "").lower() not in TRUE_VALUES:
+            queryset = queryset.filter(deadline__gte=today)
+
+        days = parse_positive_int(params.get("days"), "days", maximum=3650)
+        if days is not None:
+            queryset = queryset.filter(deadline__lte=today + timedelta(days=days))
+
+        client_id = parse_positive_int(params.get("client"), "client")
+        if client_id is not None:
+            queryset = queryset.filter(client_id=client_id)
+
+        return queryset.order_by("deadline", "grant_title", "id")
+
+
+class DeadlineRemindersView(APIView):
+    """
+    GET /api/reminders/?client=<id>
+
+    In-app reminders for grants whose deadline is within the next 7 days
+    and that have not been submitted yet (TC-52). Overdue unsubmitted grants
+    are included as well so they are not silently dropped.
+    """
+
+    def get(self, request):
+        today = timezone.localdate()
+        window_end = today + timedelta(days=REMINDER_WINDOW_DAYS)
+
+        queryset = grant_queryset().filter(
+            deadline__isnull=False,
+            deadline__lte=window_end,
+            status__in=GrantDraft.ACTIVE_STATUSES,
+        )
+
+        client_id = parse_positive_int(request.query_params.get("client"), "client")
+        if client_id is not None:
+            queryset = queryset.filter(client_id=client_id)
+
+        reminders = []
+        for grant in queryset.order_by("deadline", "id"):
+            days = grant.days_until_deadline
+            if days < 0:
+                message = f"{grant.grant_title} was due {abs(days)} day(s) ago ({grant.deadline:%b %d, %Y})."
+                level = "overdue"
+            elif days == 0:
+                message = f"{grant.grant_title} is due today ({grant.deadline:%b %d, %Y})."
+                level = "urgent"
+            else:
+                message = f"{grant.grant_title} is due in {days} day(s) ({grant.deadline:%b %d, %Y})."
+                level = "urgent" if days <= 2 else "upcoming"
+
+            reminders.append(
+                {
+                    "grant": grant.id,
+                    "grant_title": grant.grant_title,
+                    "client": grant.client_id,
+                    "client_name": grant.client.organization_name,
+                    "deadline": grant.deadline.isoformat(),
+                    "days_until_deadline": days,
+                    "status": grant.status,
+                    "status_display": grant.get_status_display(),
+                    "level": level,
+                    "message": message,
+                }
+            )
+
+        return Response(
+            {
+                "window_days": REMINDER_WINDOW_DAYS,
+                "count": len(reminders),
+                "reminders": reminders,
+            }
+        )
+
+
+# ---------------------------------------------------------------------------
+# Reporting requirements (IR7, ER2-ER4)
+# ---------------------------------------------------------------------------
+
+class ReportingRequirementListCreateView(generics.ListCreateAPIView):
+    """
+    GET  /api/reporting/?grant=<id>&client=<id>&incomplete=true
+    POST /api/reporting/
+    """
+
+    serializer_class = ReportingRequirementSerializer
+
+    def get_queryset(self):
+        params = self.request.query_params
+        queryset = ReportingRequirement.objects.select_related("grant__client")
+
+        grant_id = parse_positive_int(params.get("grant"), "grant")
+        if grant_id is not None:
+            queryset = queryset.filter(grant_id=grant_id)
+
+        client_id = parse_positive_int(params.get("client"), "client")
+        if client_id is not None:
+            queryset = queryset.filter(grant__client_id=client_id)
+
+        if params.get("incomplete", "").lower() in TRUE_VALUES:
+            queryset = queryset.filter(is_complete=False)
+
+        return queryset.order_by("is_complete", "due_date", "id")
+
+
+class ReportingRequirementDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = ReportingRequirement.objects.select_related("grant__client")
+    serializer_class = ReportingRequirementSerializer
+
+
+class ReportingRequirementCompleteView(APIView):
+    """
+    POST /api/reporting/<id>/complete/            -> mark complete (ER3)
+    POST /api/reporting/<id>/complete/ {"is_complete": false} -> reopen
+    """
+
+    def post(self, request, pk):
+        requirement = get_object_or_404(
+            ReportingRequirement.objects.select_related("grant__client"), pk=pk
+        )
+
+        value = request.data.get("is_complete", True)
+        if isinstance(value, str):
+            value = value.lower() in TRUE_VALUES
+        requirement.is_complete = bool(value)
+        requirement.save()
+
+        serializer = ReportingRequirementSerializer(requirement)
+        return Response(serializer.data, status=status.HTTP_200_OK)

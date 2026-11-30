@@ -1,546 +1,352 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, notifyGrantsChanged } from "./api";
+import { GRANT_STATUSES, ORGANIZATION_GUIDANCE, organizationLabel, statusLabel } from "./constants";
+import { formatDate, relativeDays, urgencyClass } from "./dates";
+import Message from "./components/Message";
+import StatusBadge from "./components/StatusBadge";
 
-const organizationGuidance = {
-  nonprofit:
-    "Explain how your nonprofit's mission supports the proposed project and benefits the community.",
-  community:
-    "Describe the community need, the residents you serve, and how the project will benefit them.",
-  student:
-    "Explain how students will participate and what educational or leadership outcomes you expect.",
-  education:
-    "Describe the educational need and how you will measure improvements in learning.",
-  youth:
-    "Explain how the project will support young people and what positive outcomes you expect.",
-  other:
-    "Describe your organization's purpose, the people it serves, and why the project is important.",
+const TOTAL_STEPS = 4;
+
+const EMPTY_GRANT = {
+  grant_title: "",
+  deadline: "",
+  status: "drafting",
+  problem_statement: "",
+  goals: "",
+  target_population: "",
+  planned_activities: "",
+  budget_summary: "",
+  evaluation_plan: "",
 };
 
-const organizationNames = {
-  nonprofit: "Nonprofit",
-  community: "Community Organization",
-  student: "Student Organization",
-  education: "Education Program",
-  youth: "Youth Program",
-  other: "Other",
+// Required fields per step, with the message shown when one is empty.
+const STEP_REQUIREMENTS = {
+  1: [["grant_title", "Please enter a grant title."]],
+  2: [
+    ["problem_statement", "Please enter a problem statement."],
+    ["goals", "Please enter the project goals."],
+    ["target_population", "Please enter the target population."],
+  ],
+  3: [
+    ["planned_activities", "Please enter the planned activities."],
+    ["budget_summary", "Please enter a budget summary."],
+    ["evaluation_plan", "Please enter an evaluation plan."],
+  ],
 };
 
-const grantStatuses = [
-  { value: "researching", label: "Researching" },
-  { value: "in_progress", label: "In Progress" },
-  { value: "submitted", label: "Submitted" },
-  { value: "awarded", label: "Awarded" },
-  { value: "declined", label: "Declined" },
-];
+const STEP_TITLES = {
+  1: "Grant Information",
+  2: "Project Need and Goals",
+  3: "Project Plan",
+  4: "Review Your Application",
+};
 
-function GrantTemplate({ organizationType = "nonprofit", clientId = 1 }) {
+function toForm(draft) {
+  return Object.fromEntries(
+    Object.keys(EMPTY_GRANT).map((key) => [key, draft[key] ?? EMPTY_GRANT[key]]),
+  );
+}
+
+function GrantTemplate({ organizationType = "nonprofit", clientId }) {
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
+  const [invalidField, setInvalidField] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const [savedDrafts, setSavedDrafts] = useState([]);
+  const [draftsLoading, setDraftsLoading] = useState(true);
   const [editingId, setEditingId] = useState(null);
-  const [deadlineWindow] = useState(() => {
-    const today = new Date();
-    const weekAhead = new Date(today);
-    weekAhead.setDate(today.getDate() + 7);
-    const toDateInputValue = (date) =>
-      [
-        date.getFullYear(),
-        String(date.getMonth() + 1).padStart(2, "0"),
-        String(date.getDate()).padStart(2, "0"),
-      ].join("-");
+  const [grantData, setGrantData] = useState(EMPTY_GRANT);
 
-    return {
-      today: toDateInputValue(today),
-      weekAhead: toDateInputValue(weekAhead),
-    };
-  });
+  const stepHeadingRef = useRef(null);
+  const previousStep = useRef(step);
 
-  const [grantData, setGrantData] = useState({
-    grant_title: "",
-    deadline: "",
-    status: "researching",
-    problem_statement: "",
-    goals: "",
-    target_population: "",
-    planned_activities: "",
-    budget_summary: "",
-    evaluation_plan: "",
-  });
-
-  const loadDrafts = async () => {
+  const loadDrafts = useCallback(async () => {
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/grants/");
-
-      if (!response.ok) {
-        setError("Could not load saved drafts.");
-        return;
-      }
-
-      const data = await response.json();
-
-      const clientDrafts = data.filter((draft) => draft.client === clientId);
-
-      setSavedDrafts(clientDrafts);
+      // The backend filters by client, so only this organization's drafts are sent.
+      setSavedDrafts(await api.listGrants({ client: clientId }));
     } catch (err) {
-      console.error(err);
-      setError("Could not connect to the backend.");
+      setError(err.message);
+    } finally {
+      setDraftsLoading(false);
     }
-  };
+  }, [clientId]);
 
   useEffect(() => {
     loadDrafts();
-  }, [clientId]);
+  }, [loadDrafts]);
+
+  // Move keyboard and screen-reader focus to the new step's heading (NFR4).
+  // Only on an actual step change, not on first render.
+  useEffect(() => {
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    stepHeadingRef.current?.focus();
+  }, [step]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-
-    setGrantData((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-
+    setGrantData((previous) => ({ ...previous, [name]: value }));
     setError("");
+    setInvalidField("");
     setStatusMessage("");
   };
 
   const validateStep = () => {
-    if (step === 1 && !grantData.grant_title.trim()) {
-      return "Please enter a grant title.";
+    for (const [field, message] of STEP_REQUIREMENTS[step] || []) {
+      if (!String(grantData[field]).trim()) return [field, message];
     }
-
-    if (step === 2) {
-      if (!grantData.problem_statement.trim()) {
-        return "Please enter a problem statement.";
-      }
-
-      if (!grantData.goals.trim()) {
-        return "Please enter the project goals.";
-      }
-
-      if (!grantData.target_population.trim()) {
-        return "Please enter the target population.";
-      }
-    }
-
-    if (step === 3) {
-      if (!grantData.planned_activities.trim()) {
-        return "Please enter the planned activities.";
-      }
-
-      if (!grantData.budget_summary.trim()) {
-        return "Please enter a budget summary.";
-      }
-
-      if (!grantData.evaluation_plan.trim()) {
-        return "Please enter an evaluation plan.";
-      }
-    }
-
-    return "";
+    return null;
   };
 
   const handleNext = () => {
-    const validationError = validateStep();
-
-    if (validationError) {
-      setError(validationError);
+    const problem = validateStep();
+    if (problem) {
+      setInvalidField(problem[0]);
+      setError(problem[1]);
+      document.getElementById(problem[0])?.focus();
       return;
     }
-
     setError("");
-    setStep((previous) => Math.min(previous + 1, 4));
+    setInvalidField("");
+    setStep((previous) => Math.min(previous + 1, TOTAL_STEPS));
   };
 
   const handleBack = () => {
     setError("");
+    setInvalidField("");
     setStatusMessage("");
     setStep((previous) => Math.max(previous - 1, 1));
   };
 
-  const handleComplete = async () => {
+  const handleSave = async () => {
     setError("");
     setStatusMessage("");
+    setSaving(true);
+
+    const payload = { ...grantData, deadline: grantData.deadline || null, client: clientId };
 
     try {
-      const url = editingId
-        ? `http://127.0.0.1:8000/api/grants/${editingId}/`
-        : "http://127.0.0.1:8000/api/grants/";
-
-      const response = await fetch(url, {
-        method: editingId ? "PUT" : "POST",
-
-        headers: {
-          "Content-Type": "application/json",
-        },
-
-        body: JSON.stringify({
-          ...grantData,
-          deadline: grantData.deadline || null,
-          client: clientId,
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        console.error(data);
-
-        setError(
-          editingId
-            ? "Could not update the grant draft."
-            : "Could not save the grant draft.",
-        );
-
-        return;
+      if (editingId) {
+        await api.replaceGrant(editingId, payload);
+        setStatusMessage("Grant draft updated successfully!");
+      } else {
+        const created = await api.createGrant(payload);
+        // Later saves update this draft instead of creating a duplicate (IR4).
+        setEditingId(created.id);
+        setStatusMessage("Grant draft saved successfully!");
       }
-
-      setStatusMessage(
-        editingId
-          ? "Grant draft updated successfully!"
-          : "Grant draft saved successfully!",
-      );
-
+      notifyGrantsChanged();
       await loadDrafts();
     } catch (err) {
-      console.error(err);
-      setError("Could not connect to the backend.");
+      setError(
+        `${editingId ? "Could not update the grant draft." : "Could not save the grant draft."} ${err.message}`,
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleEdit = (draft) => {
     setEditingId(draft.id);
-
-    setGrantData({
-      grant_title: draft.grant_title || "",
-      deadline: draft.deadline || "",
-      status: draft.status || "researching",
-      problem_statement: draft.problem_statement || "",
-      goals: draft.goals || "",
-      target_population: draft.target_population || "",
-      planned_activities: draft.planned_activities || "",
-      budget_summary: draft.budget_summary || "",
-      evaluation_plan: draft.evaluation_plan || "",
-    });
-
+    setGrantData(toForm(draft));
     setStep(1);
     setError("");
+    setInvalidField("");
     setStatusMessage("");
-
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    document.getElementById("grant-wizard")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const handleStartOver = () => {
     setStep(1);
     setError("");
+    setInvalidField("");
     setStatusMessage("");
     setEditingId(null);
-
-    setGrantData({
-      grant_title: "",
-      deadline: "",
-      status: "researching",
-      problem_statement: "",
-      goals: "",
-      target_population: "",
-      planned_activities: "",
-      budget_summary: "",
-      evaluation_plan: "",
-    });
+    setGrantData(EMPTY_GRANT);
   };
 
-  const handleStatusChange = async (draft, status) => {
+  // Quick status change from a saved draft card (IR6 / TC-23).
+  const handleStatusChange = async (draft, newStatus) => {
     setError("");
     setStatusMessage("");
-
     try {
-      const response = await fetch(
-        `http://127.0.0.1:8000/api/grants/${draft.id}/`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ status }),
-        },
-      );
-
-      if (!response.ok) {
-        setError(`Could not update the status for "${draft.grant_title}".`);
-        return;
+      const updated = await api.updateGrant(draft.id, { status: newStatus });
+      setSavedDrafts((drafts) => drafts.map((d) => (d.id === updated.id ? updated : d)));
+      if (editingId === draft.id) {
+        setGrantData((current) => ({ ...current, status: updated.status }));
       }
-
-      setStatusMessage(`Status updated for "${draft.grant_title}".`);
-      await loadDrafts();
+      setStatusMessage(`"${draft.grant_title}" is now ${statusLabel(updated.status)}.`);
+      notifyGrantsChanged();
     } catch (err) {
-      console.error(err);
-      setError("Could not connect to the backend.");
+      setError(`Could not update the status. ${err.message}`);
     }
   };
 
-  const getDeadlineLabel = (deadline) => {
-    if (!deadline) {
-      return "No deadline set";
-    }
+  const guidance = ORGANIZATION_GUIDANCE[organizationType] || ORGANIZATION_GUIDANCE.other;
+  const organizationName = organizationLabel(organizationType);
 
-    return new Date(`${deadline}T00:00:00`).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  };
+  const fieldA11y = (name) => ({
+    id: name,
+    name,
+    value: grantData[name],
+    onChange: handleChange,
+    "aria-invalid": invalidField === name ? "true" : undefined,
+    "aria-describedby": invalidField === name ? "grant-step-error" : undefined,
+  });
 
-  const getDeadlineState = (deadline, status) => {
-    if (!deadline) {
-      return "";
-    }
-
-    const isClosed =
-      status === "submitted" || status === "awarded" || status === "declined";
-
-    if (deadline < deadlineWindow.today && !isClosed) {
-      return "overdue";
-    }
-
-    return deadline <= deadlineWindow.weekAhead && !isClosed ? "due-soon" : "";
-  };
-
-  const getStatusLabel = (status) =>
-    grantStatuses.find((option) => option.value === status)?.label || status;
-
-  const guidance =
-    organizationGuidance[organizationType] || organizationGuidance.other;
-
-  const organizationName = organizationNames[organizationType] || "Other";
+  const reviewItems = [
+    ["Organization Type", organizationName],
+    ["Grant Title", grantData.grant_title],
+    ["Deadline", grantData.deadline ? formatDate(grantData.deadline) : "Not set"],
+    ["Application Status", statusLabel(grantData.status)],
+    ["Problem Statement", grantData.problem_statement],
+    ["Goals", grantData.goals],
+    ["Target Population", grantData.target_population],
+    ["Planned Activities", grantData.planned_activities],
+    ["Budget Summary", grantData.budget_summary],
+    ["Evaluation Plan", grantData.evaluation_plan],
+  ];
 
   return (
-    <section className="grant-wizard">
+    <section id="grant-wizard" className="grant-wizard" aria-labelledby="wizard-heading">
       <div className="wizard-header">
-        <h2>Guided Grant Application</h2>
-
+        <h2 id="wizard-heading">Guided Grant Application</h2>
         <span className="organization-badge">{organizationName}</span>
       </div>
 
-      {editingId && (
-        <div className="editing-banner">Editing Draft #{editingId}</div>
-      )}
+      {editingId && <div className="editing-banner">Editing Draft #{editingId}</div>}
 
       <div className="progress-container">
-        <div className="step-label">Step {step} of 4</div>
-
-        <div className="progress-track">
-          <div
-            className="progress-fill"
-            style={{
-              width: `${(step / 4) * 100}%`,
-            }}
-          />
+        <div className="step-label" id="step-label">
+          Step {step} of {TOTAL_STEPS}: {STEP_TITLES[step]}
+        </div>
+        <div
+          className="progress-track"
+          role="progressbar"
+          aria-labelledby="step-label"
+          aria-valuemin={1}
+          aria-valuemax={TOTAL_STEPS}
+          aria-valuenow={step}
+        >
+          <div className="progress-fill" style={{ width: `${(step / TOTAL_STEPS) * 100}%` }} />
         </div>
       </div>
 
-      {step === 1 && (
-        <div className="wizard-panel">
-          <h3>Grant Information</h3>
+      <div className="wizard-panel">
+        <h3 ref={stepHeadingRef} tabIndex="-1">
+          {STEP_TITLES[step]}
+        </h3>
 
-          <div className="guidance-box">{guidance}</div>
+        {step === 1 && (
+          <>
+            <div className="guidance-box">{guidance}</div>
 
-          <div className="form-group">
-            <label htmlFor="grant_title">Grant Title</label>
-
-            <input
-              id="grant_title"
-              type="text"
-              name="grant_title"
-              placeholder="Enter the grant title"
-              value={grantData.grant_title}
-              onChange={handleChange}
-            />
-          </div>
-
-          <div className="form-grid tracking-fields">
             <div className="form-group">
-              <label htmlFor="deadline">Application Deadline</label>
-              <input
-                id="deadline"
-                type="date"
-                name="deadline"
-                value={grantData.deadline}
-                onChange={handleChange}
+              <label htmlFor="grant_title">
+                Grant Title <span className="required-mark">(required)</span>
+              </label>
+              <input type="text" placeholder="Enter the grant title" maxLength={200} {...fieldA11y("grant_title")} />
+            </div>
+
+            <div className="form-grid">
+              <div className="form-group">
+                <label htmlFor="deadline">Application Deadline</label>
+                <input type="date" {...fieldA11y("deadline")} aria-describedby="deadline-hint" />
+                <span id="deadline-hint" className="field-hint">
+                  Optional. Grants due within 7 days appear as reminders.
+                </span>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="status">Application Status</label>
+                <select {...fieldA11y("status")}>
+                  {GRANT_STATUSES.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <div className="form-group">
+              <label htmlFor="problem_statement">Problem Statement</label>
+              <textarea
+                placeholder="What problem or need will this project address?"
+                rows="5"
+                {...fieldA11y("problem_statement")}
               />
             </div>
 
             <div className="form-group">
-              <label htmlFor="status">Application Status</label>
-              <select
-                id="status"
-                name="status"
-                value={grantData.status}
-                onChange={handleChange}
-              >
-                {grantStatuses.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {step === 2 && (
-        <div className="wizard-panel">
-          <h3>Project Need and Goals</h3>
-
-          <div className="form-group">
-            <label htmlFor="problem_statement">Problem Statement</label>
-
-            <textarea
-              id="problem_statement"
-              name="problem_statement"
-              placeholder="What problem or need will this project address?"
-              value={grantData.problem_statement}
-              onChange={handleChange}
-              rows="5"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="goals">Project Goals</label>
-
-            <textarea
-              id="goals"
-              name="goals"
-              placeholder="What are the main goals of the project?"
-              value={grantData.goals}
-              onChange={handleChange}
-              rows="5"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="target_population">Target Population</label>
-
-            <textarea
-              id="target_population"
-              name="target_population"
-              placeholder="Who will benefit from this project?"
-              value={grantData.target_population}
-              onChange={handleChange}
-              rows="4"
-            />
-          </div>
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className="wizard-panel">
-          <h3>Project Plan</h3>
-
-          <div className="form-group">
-            <label htmlFor="planned_activities">Planned Activities</label>
-
-            <textarea
-              id="planned_activities"
-              name="planned_activities"
-              placeholder="Describe the main activities of the project."
-              value={grantData.planned_activities}
-              onChange={handleChange}
-              rows="5"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="budget_summary">Budget Summary</label>
-
-            <textarea
-              id="budget_summary"
-              name="budget_summary"
-              placeholder="Summarize how grant funds will be used."
-              value={grantData.budget_summary}
-              onChange={handleChange}
-              rows="4"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="evaluation_plan">Evaluation Plan</label>
-
-            <textarea
-              id="evaluation_plan"
-              name="evaluation_plan"
-              placeholder="How will you measure whether the project was successful?"
-              value={grantData.evaluation_plan}
-              onChange={handleChange}
-              rows="4"
-            />
-          </div>
-        </div>
-      )}
-
-      {step === 4 && (
-        <div className="wizard-panel">
-          <h3>Review Your Application</h3>
-
-          <div className="review-grid">
-            <div className="review-item">
-              <strong>Organization Type</strong>
-              {organizationName}
+              <label htmlFor="goals">Project Goals</label>
+              <textarea placeholder="What are the main goals of the project?" rows="5" {...fieldA11y("goals")} />
             </div>
 
-            <div className="review-item">
-              <strong>Grant Title</strong>
-              {grantData.grant_title}
+            <div className="form-group">
+              <label htmlFor="target_population">Target Population</label>
+              <textarea
+                placeholder="Who will benefit from this project?"
+                rows="4"
+                {...fieldA11y("target_population")}
+              />
+            </div>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <div className="form-group">
+              <label htmlFor="planned_activities">Planned Activities</label>
+              <textarea
+                placeholder="Describe the main activities of the project."
+                rows="5"
+                {...fieldA11y("planned_activities")}
+              />
             </div>
 
-            <div className="review-item">
-              <strong>Application Deadline</strong>
-              {getDeadlineLabel(grantData.deadline)}
+            <div className="form-group">
+              <label htmlFor="budget_summary">Budget Summary</label>
+              <textarea
+                placeholder="Summarize how grant funds will be used."
+                rows="4"
+                {...fieldA11y("budget_summary")}
+              />
             </div>
 
-            <div className="review-item">
-              <strong>Application Status</strong>
-              {getStatusLabel(grantData.status)}
+            <div className="form-group">
+              <label htmlFor="evaluation_plan">Evaluation Plan</label>
+              <textarea
+                placeholder="How will you measure whether the project was successful?"
+                rows="4"
+                {...fieldA11y("evaluation_plan")}
+              />
             </div>
+          </>
+        )}
 
-            <div className="review-item">
-              <strong>Problem Statement</strong>
-              {grantData.problem_statement}
-            </div>
+        {step === 4 && (
+          <dl className="review-grid">
+            {reviewItems.map(([label, value]) => (
+              <div className="review-item" key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
 
-            <div className="review-item">
-              <strong>Goals</strong>
-              {grantData.goals}
-            </div>
-
-            <div className="review-item">
-              <strong>Target Population</strong>
-              {grantData.target_population}
-            </div>
-
-            <div className="review-item">
-              <strong>Planned Activities</strong>
-              {grantData.planned_activities}
-            </div>
-
-            <div className="review-item">
-              <strong>Budget Summary</strong>
-              {grantData.budget_summary}
-            </div>
-
-            <div className="review-item">
-              <strong>Evaluation Plan</strong>
-              {grantData.evaluation_plan}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {error && <div className="error-message">{error}</div>}
-
-      {statusMessage && <div className="success-message">{statusMessage}</div>}
+      <Message type="error" id="grant-step-error">
+        {error}
+      </Message>
+      <Message>{statusMessage}</Message>
 
       <div className="button-row">
         {step > 1 && (
@@ -549,27 +355,19 @@ function GrantTemplate({ organizationType = "nonprofit", clientId = 1 }) {
           </button>
         )}
 
-        {step < 4 && (
+        {step < TOTAL_STEPS && (
           <button type="button" onClick={handleNext} className="primary-btn">
             Next
           </button>
         )}
 
-        {step === 4 && (
-          <button
-            type="button"
-            onClick={handleComplete}
-            className="primary-btn"
-          >
-            {editingId ? "Update Grant Draft" : "Save Grant Draft"}
+        {step === TOTAL_STEPS && (
+          <button type="button" onClick={handleSave} className="primary-btn" disabled={saving}>
+            {saving ? "Saving..." : editingId ? "Update Grant Draft" : "Save Grant Draft"}
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={handleStartOver}
-          className="secondary-btn"
-        >
+        <button type="button" onClick={handleStartOver} className="secondary-btn">
           New Grant
         </button>
       </div>
@@ -579,43 +377,42 @@ function GrantTemplate({ organizationType = "nonprofit", clientId = 1 }) {
         <div className="gold-line"></div>
       </div>
 
-      <div className="draft-grid">
-        {savedDrafts.length === 0 ? (
-          <p>No saved drafts yet.</p>
-        ) : (
-          savedDrafts.map((draft) => (
-            <div key={draft.id} className="draft-card">
-              <h3>{draft.grant_title}</h3>
+      {draftsLoading ? (
+        <p>Loading saved drafts...</p>
+      ) : savedDrafts.length === 0 ? (
+        <p>No saved drafts yet.</p>
+      ) : (
+        <ul className="draft-grid">
+          {savedDrafts.map((draft) => (
+            <li key={draft.id} className="draft-card">
+              <div className="draft-card-top">
+                <h3>{draft.grant_title}</h3>
+                <StatusBadge status={draft.status} />
+              </div>
 
               <p className="draft-id">Draft #{draft.id}</p>
 
-              <p
-                className={`draft-deadline ${getDeadlineState(
-                  draft.deadline,
-                  draft.status,
-                )}`}
-              >
-                <strong>Deadline:</strong> {getDeadlineLabel(draft.deadline)}
-                {getDeadlineState(draft.deadline, draft.status) ===
-                  "overdue" && (
-                    <span className="deadline-alert"> Overdue</span>
-                  )}
-                {getDeadlineState(draft.deadline, draft.status) ===
-                  "due-soon" && (
-                  <span className="deadline-alert"> Due soon</span>
+              <p className={`draft-deadline ${urgencyClass(draft.days_until_deadline)}`}>
+                {draft.deadline ? (
+                  <>
+                    <span>{formatDate(draft.deadline)}</span>
+                    {!["awarded", "declined"].includes(draft.status) && (
+                      <span> · {relativeDays(draft.days_until_deadline)}</span>
+                    )}
+                  </>
+                ) : (
+                  "No deadline set"
                 )}
               </p>
 
-              <div className="draft-status">
-                <label htmlFor={`draft-status-${draft.id}`}>Status</label>
+              <div className="form-group compact">
+                <label htmlFor={`status-${draft.id}`}>Status</label>
                 <select
-                  id={`draft-status-${draft.id}`}
+                  id={`status-${draft.id}`}
                   value={draft.status}
-                  onChange={(event) =>
-                    handleStatusChange(draft, event.target.value)
-                  }
+                  onChange={(e) => handleStatusChange(draft, e.target.value)}
                 >
-                  {grantStatuses.map((option) => (
+                  {GRANT_STATUSES.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
@@ -623,17 +420,25 @@ function GrantTemplate({ organizationType = "nonprofit", clientId = 1 }) {
                 </select>
               </div>
 
+              {draft.open_reporting_count > 0 && (
+                <p className="draft-reporting">
+                  {draft.open_reporting_count} open reporting requirement
+                  {draft.open_reporting_count === 1 ? "" : "s"}
+                </p>
+              )}
+
               <button
                 type="button"
                 onClick={() => handleEdit(draft)}
                 className="secondary-btn"
+                aria-label={`Edit draft ${draft.grant_title}`}
               >
                 Edit Draft
               </button>
-            </div>
-          ))
-        )}
-      </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

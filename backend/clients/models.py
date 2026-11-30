@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 
 class ClientProfile(models.Model):
@@ -26,14 +27,26 @@ class ClientProfile(models.Model):
     def __str__(self):
         return self.organization_name
 
+
 class GrantDraft(models.Model):
+    STATUS_RESEARCHING = 'researching'
+    STATUS_DRAFTING = 'drafting'
+    STATUS_SUBMITTED = 'submitted'
+    STATUS_AWARDED = 'awarded'
+    STATUS_DECLINED = 'declined'
+
     STATUS_CHOICES = [
-        ('researching', 'Researching'),
-        ('in_progress', 'In Progress'),
-        ('submitted', 'Submitted'),
-        ('awarded', 'Awarded'),
-        ('declined', 'Declined'),
+        (STATUS_RESEARCHING, 'Researching'),
+        (STATUS_DRAFTING, 'Drafting'),
+        (STATUS_SUBMITTED, 'Submitted'),
+        (STATUS_AWARDED, 'Awarded'),
+        (STATUS_DECLINED, 'Declined'),
     ]
+
+    # Statuses where the team still has work to do before the deadline.
+    ACTIVE_STATUSES = [STATUS_RESEARCHING, STATUS_DRAFTING]
+    # Statuses where a decision has been made, so the deadline no longer matters.
+    CLOSED_STATUSES = [STATUS_AWARDED, STATUS_DECLINED]
 
     client = models.ForeignKey(
         ClientProfile,
@@ -42,12 +55,6 @@ class GrantDraft(models.Model):
     )
 
     grant_title = models.CharField(max_length=200)
-    deadline = models.DateField(null=True, blank=True)
-    status = models.CharField(
-        max_length=20,
-        choices=STATUS_CHOICES,
-        default='researching'
-    )
     problem_statement = models.TextField()
     goals = models.TextField()
     target_population = models.TextField()
@@ -55,8 +62,56 @@ class GrantDraft(models.Model):
     budget_summary = models.TextField()
     evaluation_plan = models.TextField()
 
+    deadline = models.DateField(null=True, blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_DRAFTING,
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return self.grant_title
+
+    @property
+    def days_until_deadline(self):
+        if self.deadline is None:
+            return None
+        return (self.deadline - timezone.localdate()).days
+
+
+class ReportingRequirement(models.Model):
+    grant = models.ForeignKey(
+        GrantDraft,
+        on_delete=models.CASCADE,
+        related_name="reporting_requirements",
+    )
+
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True, default="")
+    due_date = models.DateField()
+    is_complete = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["is_complete", "due_date", "id"]
+
+    def __str__(self):
+        return f"{self.title} ({self.grant.grant_title})"
+
+    @property
+    def days_until_due(self):
+        return (self.due_date - timezone.localdate()).days
+
+    def save(self, *args, **kwargs):
+        # Keep completed_at in step with is_complete so it can't drift.
+        if self.is_complete and self.completed_at is None:
+            self.completed_at = timezone.now()
+        elif not self.is_complete:
+            self.completed_at = None
+        super().save(*args, **kwargs)
