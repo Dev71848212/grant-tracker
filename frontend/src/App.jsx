@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import GrantTemplate from "./GrantTemplate";
 import "./App.css";
 
@@ -59,6 +60,9 @@ function App() {
 
   return (
     <div className="app-shell">
+      {/* =========================
+          TOP NAVIGATION
+      ========================== */}
       <header className="topbar">
         <div className="brand">
           <div className="logo-box">G</div>
@@ -69,10 +73,15 @@ function App() {
           </div>
         </div>
 
-        <div className="status-pill">Sprint Development</div>
+        <Link to="/tooling" className="status-pill tooling-link">
+          Project Resources
+        </Link>
       </header>
 
       <main className="page-container">
+        {/* =========================
+            HERO
+        ========================== */}
         <section className="hero">
           <span className="hero-label">Nonprofit Funding Platform</span>
 
@@ -85,6 +94,9 @@ function App() {
           </p>
         </section>
 
+        {/* =========================
+            CLIENT PROFILE
+        ========================== */}
         <section className="card">
           <div className="card-heading">
             <div>
@@ -101,9 +113,10 @@ function App() {
           <form onSubmit={handleSubmit}>
             <div className="form-grid">
               <div className="form-group">
-                <label>Organization Name</label>
+                <label htmlFor="organization_name">Organization Name</label>
 
                 <input
+                  id="organization_name"
                   type="text"
                   name="organization_name"
                   placeholder="Example: Detroit Youth Foundation"
@@ -114,34 +127,30 @@ function App() {
               </div>
 
               <div className="form-group">
-                <label>Organization Type</label>
+                <label htmlFor="organization_type">Organization Type</label>
 
                 <select
+                  id="organization_type"
                   name="organization_type"
                   value={formData.organization_type}
                   onChange={handleChange}
                   required
                 >
                   <option value="">Select organization type</option>
-
                   <option value="nonprofit">Nonprofit</option>
-
                   <option value="community">Community Organization</option>
-
                   <option value="student">Student Organization</option>
-
                   <option value="education">Education Program</option>
-
                   <option value="youth">Youth Program</option>
-
                   <option value="other">Other</option>
                 </select>
               </div>
 
               <div className="form-group full-width">
-                <label>Organization Mission</label>
+                <label htmlFor="mission">Organization Mission</label>
 
                 <textarea
+                  id="mission"
                   name="mission"
                   placeholder="Describe the organization's mission..."
                   value={formData.mission}
@@ -152,9 +161,10 @@ function App() {
               </div>
 
               <div className="form-group full-width">
-                <label>Target Population</label>
+                <label htmlFor="target_population">Target Population</label>
 
                 <textarea
+                  id="target_population"
                   name="target_population"
                   placeholder="Who does your organization serve?"
                   value={formData.target_population}
@@ -165,9 +175,10 @@ function App() {
               </div>
 
               <div className="form-group">
-                <label>Contact Name</label>
+                <label htmlFor="contact_name">Contact Name</label>
 
                 <input
+                  id="contact_name"
                   type="text"
                   name="contact_name"
                   placeholder="Full name"
@@ -178,9 +189,10 @@ function App() {
               </div>
 
               <div className="form-group">
-                <label>Contact Email</label>
+                <label htmlFor="contact_email">Contact Email</label>
 
                 <input
+                  id="contact_email"
                   type="email"
                   name="contact_email"
                   placeholder="name@example.com"
@@ -211,6 +223,9 @@ function App() {
           )}
         </section>
 
+        {/* =========================
+            GRANT APPLICATION
+        ========================== */}
         {clientId ? (
           <GrantTemplate
             organizationType={formData.organization_type || "nonprofit"}
