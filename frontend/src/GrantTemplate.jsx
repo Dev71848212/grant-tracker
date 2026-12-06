@@ -148,6 +148,29 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
     }
   };
 
+  const handleUndoRedo = async (draft, action) => {
+    setError("");
+    setStatusMessage("");
+    setSaving(true);
+    try {
+      const updated = action === "undo"
+        ? await api.undoGrant(draft.id)
+        : await api.redoGrant(draft.id);
+
+      if (editingId === draft.id) {
+        setGrantData(toForm(updated));
+      }
+
+      await loadDrafts();
+      notifyGrantsChanged();
+      setStatusMessage(`"${updated.grant_title}" ${action} successful!`);
+    } catch (err) {
+      setError(`Could not ${action} grant. ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleEdit = (draft) => {
     setEditingId(draft.id);
     setGrantData(toForm(draft));
@@ -427,6 +450,22 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 </p>
               )}
 
+              <button
+                type="button"
+                onClick={() => handleUndoRedo(draft, "undo")}
+                className="secondary-btn"
+                disabled={saving}
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUndoRedo(draft, "redo")}
+                className="secondary-btn"
+                disabled={saving}
+              >
+                Redo
+              </button>
               <button
                 type="button"
                 onClick={() => handleEdit(draft)}

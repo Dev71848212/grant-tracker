@@ -60,8 +60,15 @@ class GrantDraftSerializer(serializers.ModelSerializer):
 
         # Save the snapshot and the new grant together.
         with transaction.atomic():
+            # A new edit clears the previous redo history.
+            GrantRevision.objects.filter(
+                grant=instance,
+                stack="redo",
+            ).delete()
+
             GrantRevision.objects.create(
                 grant=instance,
+                stack="undo",
                 snapshot={
                     field: getattr(snapshot, field)
                     for field in editor.FIELDS

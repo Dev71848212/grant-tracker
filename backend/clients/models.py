@@ -126,6 +126,11 @@ class GrantRevision(models.Model):
         related_name="revisions",
     )
     snapshot = models.JSONField()
+    stack = models.CharField(
+        max_length=4,
+        choices=[("undo", "Undo"), ("redo", "Redo")],
+        default="undo",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
