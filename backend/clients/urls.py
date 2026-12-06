@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    GrantTemplateInfoView,
     ClientProfileDetailView,
     ClientProfileListCreateView,
     DeadlineRemindersView,
@@ -15,6 +16,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path('grant-template/', GrantTemplateInfoView.as_view()),
     path('clients/', ClientProfileListCreateView.as_view()),
     path('clients/<int:pk>/', ClientProfileDetailView.as_view()),
 

@@ -9,6 +9,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import ClientProfile, GrantDraft, ReportingRequirement
+from .deadline_strategy import ReminderService
+from .grant_template_factory import get_template_creator
 from .serializers import (
     ClientProfileSerializer,
     GrantDraftSerializer,
@@ -161,15 +163,9 @@ class DeadlineRemindersView(APIView):
         reminders = []
         for grant in queryset.order_by("deadline", "id"):
             days = grant.days_until_deadline
-            if days < 0:
-                message = f"{grant.grant_title} was due {abs(days)} day(s) ago ({grant.deadline:%b %d, %Y})."
-                level = "overdue"
-            elif days == 0:
-                message = f"{grant.grant_title} is due today ({grant.deadline:%b %d, %Y})."
-                level = "urgent"
-            else:
-                message = f"{grant.grant_title} is due in {days} day(s) ({grant.deadline:%b %d, %Y})."
-                level = "urgent" if days <= 2 else "upcoming"
+            level, message = ReminderService().describe(
+                grant.grant_title, grant.deadline, days
+            )
 
             reminders.append(
                 {
@@ -371,3 +367,18 @@ class GrantRedoView(APIView):
             next_revision.delete()
 
         return Response(GrantDraftSerializer(grant).data)
+
+
+class GrantTemplateInfoView(APIView):
+    """Return Factory Method guidance for a selected organization type."""
+
+    def get(self, request):
+        kind = request.query_params.get("organization_type", "nonprofit")
+        try:
+            template = get_template_creator(kind).create_template()
+        except ValueError:
+            return Response(
+                {"organization_type": ["Unsupported organization type."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(template.as_dict())
