@@ -54,3 +54,33 @@ class GrantMementoTests(SimpleTestCase):
 
         self.assertFalse(self.history.redo())
         self.assertEqual(self.editor.budget, "$9,000")
+
+    def test_all_nine_fields_restore(self):
+        original = {
+            "grant_title": "Community Grant",
+            "deadline": "2026-12-20",
+            "status": "drafting",
+            "problem_statement": "Families need support",
+            "goals": "Help 50 families",
+            "target_population": "Local families",
+            "planned_activities": "Community workshops",
+            "budget_summary": "$5,000",
+            "evaluation_plan": "Track participation",
+        }
+
+        editor = GrantDraftEditor(**original)
+        history = EditHistory(editor)
+        history.checkpoint()
+
+        editor.edit(**{
+            field: "changed"
+            for field in original
+        })
+
+        self.assertTrue(history.undo())
+
+        for field, expected in original.items():
+            self.assertEqual(
+                getattr(editor, field),
+                expected,
+            )

@@ -1,57 +1,90 @@
-"""Memento pattern for editing Grant Tracker drafts."""
+
+"""Memento pattern for Grant Tracker draft editing."""
 
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class GrantSnapshot:
-    """Memento: an immutable copy of a grant draft."""
-    title: str
+    """Memento: stores an immutable copy of the grant."""
+    grant_title: str
+    deadline: str
+    status: str
+    problem_statement: str
     goals: str
-    budget: str
+    target_population: str
+    planned_activities: str
+    budget_summary: str
+    evaluation_plan: str
 
 
 class GrantDraftEditor:
-    """Originator: edits grant data and creates snapshots."""
+    """Originator: creates and restores grant snapshots."""
 
-    def __init__(self, title="", goals="", budget=""):
-        self.title = title
+    FIELDS = tuple(GrantSnapshot.__dataclass_fields__)
+
+    def __init__(self, title="", goals="", budget="", **fields):
+        self.grant_title = title
+        self.deadline = ""
+        self.status = "drafting"
+        self.problem_statement = ""
         self.goals = goals
-        self.budget = budget
+        self.target_population = ""
+        self.planned_activities = ""
+        self.budget_summary = budget
+        self.evaluation_plan = ""
 
-    def edit(self, title=None, goals=None, budget=None):
-        """Update only the fields provided."""
+        self.edit(**fields)
+
+    # Aliases preserve compatibility with our first four tests.
+    @property
+    def title(self):
+        return self.grant_title
+
+    @property
+    def budget(self):
+        return self.budget_summary
+
+    def edit(self, title=None, goals=None, budget=None, **changes):
         if title is not None:
-            self.title = title
+            changes["grant_title"] = title
         if goals is not None:
-            self.goals = goals
+            changes["goals"] = goals
         if budget is not None:
-            self.budget = budget
+            changes["budget_summary"] = budget
+
+        for field, value in changes.items():
+            if field not in self.FIELDS:
+                raise ValueError(f"Unknown grant field: {field}")
+            setattr(self, field, value)
 
     def save(self):
-        """Create a snapshot of the current draft."""
+        """Capture all nine editable fields."""
         return GrantSnapshot(
-            self.title, self.goals, self.budget
+            **{field: getattr(self, field) for field in self.FIELDS}
         )
 
     def restore(self, snapshot):
-        """Restore the draft from an earlier snapshot."""
-        self.title = snapshot.title
-        self.goals = snapshot.goals
-        self.budget = snapshot.budget
+        """Restore the exact saved values."""
+        if not isinstance(snapshot, GrantSnapshot):
+            raise TypeError("Expected a GrantSnapshot")
+
+        for field in self.FIELDS:
+            setattr(self, field, getattr(snapshot, field))
 
 
 class EditHistory:
-    """Caretaker: stores snapshots for undo and redo."""
+    """Caretaker: stores snapshots without inspecting their contents."""
 
     def __init__(self, editor, limit=20):
+        if limit < 1:
+            raise ValueError("History limit must be positive")
         self.editor = editor
         self.limit = limit
         self.undo_stack = []
         self.redo_stack = []
 
     def checkpoint(self):
-        """Remember the state before making a change."""
         self.undo_stack.append(self.editor.save())
         self.undo_stack = self.undo_stack[-self.limit:]
         self.redo_stack.clear()
@@ -69,5 +102,6 @@ class EditHistory:
             return False
 
         self.undo_stack.append(self.editor.save())
+        self.undo_stack = self.undo_stack[-self.limit:]
         self.editor.restore(self.redo_stack.pop())
         return True
