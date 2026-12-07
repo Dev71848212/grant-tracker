@@ -10,7 +10,7 @@
 **Classes:** `GrantDraftEditor`, `GrantSnapshot`, `EditHistory`, `GrantRevision`, `GrantUndoView`, `GrantRedoView`.
 **Consequences:** Earlier grant versions can be restored after server restart; the trade-off is extra revision rows and more code for history and transactions. Persistent history is not currently capped at 20 entries.
 **Jira story:** As a grant writer, I want Undo/Redo on saved applications so I can recover mistakes.
-**Evidence:** `test_grant_memento.py` (5 tests), `test_grant_revision.py` (1 test), `test_grant_undo.py` (2 tests). Full suite previously 53/53. Browser demo unverified.
+**Evidence:** `test_grant_memento.py` (5 tests), `test_grant_revision.py` (1 test), `test_grant_undo.py` (3 tests). Current backend suite: 61/61 tests passed. Browser Undo/Redo verified after fixing deadline date conversion.
 
 ## Card 2 — Strategy (Behavioral, implemented in backend)
 **Problem:** Deadline reminders have different rules for overdue, due today, and upcoming grants. A large view `if/elif/else` grows harder to modify as reminder rules change.
