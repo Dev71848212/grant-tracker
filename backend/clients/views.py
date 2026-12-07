@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -301,7 +301,7 @@ class GrantUndoView(APIView):
             for field in editor.FIELDS:
                 value = getattr(editor, field)
                 if field == "deadline":
-                    value = value or None
+                    value = date.fromisoformat(value) if value else None
                 setattr(grant, field, value)
 
             grant.save()
@@ -360,7 +360,7 @@ class GrantRedoView(APIView):
             for field in editor.FIELDS:
                 value = getattr(editor, field)
                 if field == "deadline":
-                    value = value or None
+                    value = date.fromisoformat(value) if value else None
                 setattr(grant, field, value)
 
             grant.save()

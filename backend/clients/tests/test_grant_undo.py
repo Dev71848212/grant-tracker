@@ -115,3 +115,47 @@ class GrantUndoAPITests(TestCase):
                 stack="redo",
             ).exists()
         )
+
+
+class GrantDeadlineUndoRedoTests(TestCase):
+    def test_undo_redo_with_deadline(self):
+        from datetime import date
+
+        client = ClientProfile.objects.create(
+            organization_name="Deadline Test Organization",
+            organization_type="nonprofit",
+            mission="Help students",
+            target_population="Students",
+            contact_name="Test User",
+            contact_email="test@example.com",
+        )
+
+        grant = GrantDraft.objects.create(
+            client=client,
+            grant_title="Original Grant",
+            deadline=date(2027, 1, 8),
+            problem_statement="Need funding",
+            goals="Support students",
+            target_population="Students",
+            planned_activities="Workshops",
+            budget_summary="$5,000",
+            evaluation_plan="Track attendance",
+        )
+
+        api = APIClient()
+        url = f"/api/grants/{grant.id}/"
+
+        response = api.patch(
+            url, {"grant_title": "Updated Grant"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+
+        response = api.post(url + "undo/", format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["grant_title"], "Original Grant")
+        self.assertEqual(response.data["deadline"], "2027-01-08")
+
+        response = api.post(url + "redo/", format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["grant_title"], "Updated Grant")
+        self.assertEqual(response.data["deadline"], "2027-01-08")
