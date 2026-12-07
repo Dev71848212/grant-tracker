@@ -1,8 +1,8 @@
 # CSC 4110 Phase 2 — Design Pattern Cards
 
 **Team:** Team 3 — Nonprofit Grant & Funding Tracker
-**Jira keys:** [ADD actual issue keys]
-**Status:** Memento implemented and tested; Strategy and Factory Method supplied as proposed code, pending local installation and integration verification.
+**Related Jira feature stories:** TC-20 (Memento), TC-26 (Strategy), TC-19 (Factory Method).
+**Status:** All three patterns implemented and backend-tested (60 tests passed). Factory Method frontend integration still needs verification.
 
 ## Card 1 — Memento (Behavioral, implemented)
 **Problem:** A grant writer can accidentally overwrite a budget, project goal, deadline, or other saved information.
@@ -12,7 +12,7 @@
 **Jira story:** As a grant writer, I want Undo/Redo on saved applications so I can recover mistakes.
 **Evidence:** `test_grant_memento.py` (5 tests), `test_grant_revision.py` (1 test), `test_grant_undo.py` (2 tests). Full suite previously 53/53. Browser demo unverified.
 
-## Card 2 — Strategy (Behavioral, proposed for integration)
+## Card 2 — Strategy (Behavioral, implemented in backend)
 **Problem:** Deadline reminders have different rules for overdue, due today, and upcoming grants. A large view `if/elif/else` grows harder to modify as reminder rules change.
 **Solution:** `ReminderService` is the Context, `DeadlineReminderStrategy` is the Strategy interface, and `OverdueReminder`, `DueTodayReminder`, and `FutureReminder` are Concrete Strategies. The view asks the context to produce a severity and text.
 **Classes:** `ReminderService`, `DeadlineReminderStrategy`, the three strategy classes, `DeadlineRemindersView`.
@@ -21,7 +21,7 @@
 **Tests to run:** `python manage.py test clients.tests.test_deadline_strategy`; also rerun existing reminder tests and full suite.
 **Demo:** Show a grant that is overdue, due today, and due in three days; explain how different strategies set the status.
 
-## Card 3 — Factory Method (Creational, proposed for integration)
+## Card 3 — Factory Method (Creational, implemented in backend)
 **Problem:** Different organization types need slightly different guidance when preparing a grant. Keeping the guidance in one big conditional or duplicating every form makes future changes harder.
 **Solution:** `GrantTemplateCreator` defines `create_template()`. `NonprofitTemplateCreator`, `StudentTemplateCreator`, `CommunityTemplateCreator`, and `GeneralTemplateCreator` each return a `GrantTemplateInfo` product with suitable hint text. `GrantTemplateInfoView` exposes this through an API.
 **Classes:** `GrantTemplateCreator`, four concrete creator classes, `GrantTemplateInfo`, `GrantTemplateInfoView`.
