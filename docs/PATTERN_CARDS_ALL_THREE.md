@@ -2,7 +2,7 @@
 
 **Team:** Team 3 — Nonprofit Grant & Funding Tracker
 **Related Jira feature stories:** TC-20 (Memento), TC-26 (Strategy), TC-19 (Factory Method).
-**Status:** All three patterns implemented and backend-tested (60 tests passed). Factory Method frontend integration still needs verification.
+**Status:** All three patterns implemented and backend-tested (61 tests passed). Factory Method frontend integration still needs verification.
 
 ## Card 1 — Memento (Behavioral, implemented)
 **Problem:** A grant writer can accidentally overwrite a budget, project goal, deadline, or other saved information.

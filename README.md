@@ -130,7 +130,7 @@ We added three design patterns to improve the Grant Tracker.
 
 ### Testing Results
 
-- 60 backend pytest tests passed.
+- 61 backend pytest tests passed.
 - 96% backend application-code coverage.
 - The required coverage minimum is 80%.
 - Coverage excludes test files and migrations.
