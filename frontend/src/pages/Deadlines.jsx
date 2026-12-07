@@ -193,7 +193,8 @@ function Deadlines() {
                         {relativeDays(grant.days_until_deadline)}
                       </span>
                     </td>
-                    <td data-label="Status">
+                    <td data-label="Status" className="grantflow-status-cell">
+                      <div className="grantflow-status-stack">
                       <StatusBadge status={grant.status} />
                       <label className="visually-hidden" htmlFor={`deadline-status-${grant.id}`}>
                         Status for {grant.grant_title}
@@ -210,6 +211,7 @@ function Deadlines() {
                           </option>
                         ))}
                       </select>
+                      </div>
                     </td>
                   </tr>
                 ))}

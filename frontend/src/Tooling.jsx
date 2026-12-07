@@ -3,7 +3,7 @@ import "./App.css";
 function Tooling() {
   return (
     <>
-      <section className="project-resources">
+      <section className="project-resources grantflow-resource-layout">
         <div className="resources-heading">
           <span className="hero-label">Forestview Project</span>
 

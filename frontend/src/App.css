@@ -1328,3 +1328,445 @@ td .status-badge + select.inline-input {
     align-items: center;
   }
 }
+
+/* >>> GRANTFLOW_THEME_START >>> */
+/* ======================================================================
+   GRANTFLOW VISUAL THEME FOR TEAM 3'S GRANT TRACKER
+   Style reference: user's separate GrantFlow Handshake portfolio project.
+   This stylesheet changes visual design only — no workflow or API changes.
+   It is intentionally appended AFTER the existing App.css rules.
+   ====================================================================== */
+
+:root {
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+  color: #102a3d;
+  background: #eef7fa;
+
+  --gf-ink: #071b32;
+  --gf-deep: #021429;
+  --gf-navy: #062744;
+  --gf-ocean: #075269;
+  --gf-teal: #00d9ce;
+  --gf-green: #00b991;
+  --gf-dark-teal: #087b85;
+  --gf-tint: #e7fcfa;
+  --gf-muted: #526b7c;
+  --gf-border: #cfe5e9;
+  --gf-page: #eef7fa;
+  --gf-white: #ffffff;
+
+  /* Existing components use these names; remap them to GrantFlow. */
+  --gold: #00bdb4;
+  --gold-dark: #087b85;
+  --gold-light: #b8f4ed;
+  --black: #071b32;
+  --gray: #526b7c;
+  --light-gray: #e1eef2;
+  --cream: #eef7fa;
+  --white: #ffffff;
+  --shadow: 0 14px 40px rgba(4, 31, 51, 0.09);
+}
+
+html { scroll-behavior: smooth; }
+body {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--gf-ink);
+  background:
+    radial-gradient(circle at 96% 0%, rgba(0, 217, 206, .15), transparent 22%),
+    radial-gradient(circle at 0% 67%, rgba(24, 167, 188, .08), transparent 27%),
+    var(--gf-page);
+}
+
+h1, h2, h3, h4, h5,
+.hero h1, .hero h2, .page-heading h1,
+.brand-text h1, .brand-name, .card-heading h2, .wizard-header h2,
+.wizard-panel h3, .drafts-header h2, .resources-heading h1,
+.resources-heading h2, .resource-card h3 {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: -0.035em;
+}
+h1, h2, h3 { color: #0a233b; }
+a { color: #087b85; }
+a:hover { color: #045c67; }
+
+/* NAVIGATION / BRAND -------------------------------------------------- */
+.topbar {
+  min-height: 82px;
+  height: auto;
+  padding: 12px 6%;
+  background: linear-gradient(112deg, #041328 0%, #062b47 72%, #075066 100%);
+  border-bottom: 1px solid rgba(0, 217, 206, .28);
+  box-shadow: 0 6px 20px rgba(2, 20, 41, .17);
+}
+.logo-box {
+  background: linear-gradient(140deg, #00d9ce, #00af8d);
+  color: #062035;
+  box-shadow: 0 4px 18px rgba(0, 217, 206, .23);
+  border-radius: 13px;
+  font-family: "Inter", sans-serif;
+  font-weight: 800;
+}
+.brand-text h1, .brand-name {
+  color: #ffffff;
+  font-family: "Inter", sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.brand-text span { color: #b5d6e2; font-size: 12px; }
+.nav-link {
+  color: #d6f1f4;
+  border-color: transparent;
+  font-weight: 650;
+}
+.nav-link:hover {
+  background: rgba(0, 217, 206, .13);
+  color: #ffffff;
+}
+.nav-link.active {
+  background: linear-gradient(110deg, #04d7c9, #00bf9c);
+  border-color: transparent;
+  color: #062138;
+  box-shadow: 0 5px 16px rgba(0, 217, 206, .18);
+}
+.status-pill {
+  background: rgba(0, 217, 206, .12);
+  border-color: rgba(0, 217, 206, .45);
+  color: #bbfff7;
+}
+.skip-link { background: #00d7c7; color: #052036; }
+
+/* HERO / BRAND GRADIENT --------------------------------------------- */
+.page-container { width: min(1200px, 92%); }
+.hero {
+  background: linear-gradient(123deg, #031329 0%, #063852 66%, #087a7b 100%);
+  border: 1px solid rgba(0, 217, 206, .22);
+  border-radius: 26px;
+  box-shadow: 0 16px 42px rgba(2, 27, 49, .17);
+  padding: clamp(30px, 4.2vw, 54px);
+  isolation: isolate;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: auto -11% -120% 48%;
+  height: 150%;
+  border-radius: 50%;
+  transform: rotate(-18deg);
+  background: radial-gradient(ellipse at 45% 15%, rgba(0, 224, 208, .28), transparent 66%);
+  pointer-events: none;
+  z-index: 0;
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  right: -160px;
+  top: -220px;
+  border-radius: 44%;
+  background: linear-gradient(135deg, rgba(0, 219, 205, .24), rgba(0, 188, 153, .05));
+  transform: rotate(-18deg);
+  pointer-events: none;
+  z-index: 0;
+}
+.hero > * { position: relative; z-index: 2; }
+.hero .hero-label { color: #61f4e7; letter-spacing: .13em; font-size: 12px; }
+.hero h1, .hero h2 {
+  color: #ffffff !important;
+  font-family: "Inter", sans-serif;
+  font-weight: 800;
+  letter-spacing: -.055em;
+}
+.hero p { color: #d2edf1; line-height: 1.68; }
+
+/* SURFACES / CARDS -------------------------------------------------- */
+.card, .grant-wizard {
+  background: #ffffff;
+  border: 1px solid var(--gf-border);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+}
+.card-heading h2, .wizard-header h2, .drafts-header h2 {
+  color: #0b2b42;
+  font-weight: 750;
+}
+.card-heading p, .page-heading p { color: var(--gf-muted); }
+.gold-line {
+  height: 4px;
+  width: 55px;
+  background: linear-gradient(90deg, #00e2d3, #00b997);
+  box-shadow: 0 2px 10px rgba(0, 210, 189, .15);
+}
+
+/* INPUTS / FOCUS ---------------------------------------------------- */
+.form-group label { color: #1e4052; }
+input, select, textarea {
+  border: 1px solid #c8dce4;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0b263b;
+  box-shadow: 0 1px 3px rgba(4, 31, 51, .03);
+}
+input::placeholder, textarea::placeholder { color: #718898; }
+input:hover, select:hover, textarea:hover { border-color: #8acdcc; }
+input:focus, select:focus, textarea:focus,
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  border-color: #078e91;
+  outline: 2px solid #078e91;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(0, 217, 206, .12);
+}
+:focus-visible { outline: 3px solid #048a99; outline-offset: 3px; }
+
+/* BUTTONS / LINKS --------------------------------------------------- */
+.primary-btn {
+  background: linear-gradient(112deg, #03d8c7 0%, #00c39f 60%, #00b48b 100%);
+  color: #041f32;
+  border: 1px solid rgba(0, 105, 106, .08);
+  border-radius: 13px;
+  font-weight: 750;
+  box-shadow: 0 5px 14px rgba(0, 175, 151, .16);
+}
+.primary-btn:hover {
+  background: linear-gradient(112deg, #28e6d7, #08ceaa);
+  box-shadow: 0 8px 22px rgba(0, 172, 153, .25);
+}
+.secondary-btn {
+  border: 1px solid #86cacd;
+  background: #f6ffff;
+  color: #075e70;
+  border-radius: 13px;
+  font-weight: 700;
+}
+.secondary-btn:hover { background: #e5faf9; border-color: #12abb0; color: #075466; }
+.link-btn { color: #087b85; }
+.tooling-link:hover { background: #defaf7; color: #075a68; }
+
+/* WIZARD / PROGRESS ------------------------------------------------- */
+.grant-wizard { margin-top: 30px; }
+.wizard-header h2 { font-weight: 750; }
+.organization-badge {
+  background: #e2fbf6;
+  color: #076a6a;
+  border: 1px solid #8bdfd5;
+  border-radius: 999px;
+}
+.step-label { color: #426475; font-weight: 650; }
+.progress-track { background: #dcebef; height: 9px; }
+.progress-fill { background: linear-gradient(90deg, #00d7c8, #00b794); }
+.wizard-panel h3 { color: #0c2f46; font-weight: 760; }
+.guidance-box {
+  background: linear-gradient(120deg, #ebfffc, #f5fbff);
+  border-left: 4px solid #0ab5ae;
+  color: #24485c;
+  border-radius: 0 12px 12px 0;
+}
+.editing-banner {
+  background: #dcfaf6;
+  border-color: #91dcd6;
+  color: #085f68;
+}
+
+/* SAVED GRANTS / SUMMARY CARDS -------------------------------------- */
+.drafts-header { border-top-color: #d4e5e8; }
+.draft-card {
+  background: linear-gradient(155deg, #ffffff, #f2fbfc);
+  border: 1px solid #d2e6e9;
+  border-radius: 17px;
+  box-shadow: 0 4px 16px rgba(3, 48, 70, .035);
+}
+.draft-card:hover {
+  border-color: #35c7c4;
+  box-shadow: 0 10px 25px rgba(0, 117, 126, .12);
+}
+.draft-card h3 { color: #0c2a40; font-weight: 750; }
+.draft-id, .draft-deadline { color: #496a79; }
+.review-item, .profile-summary, .stat {
+  background: #f2fafb;
+  border: 1px solid #d5e8ec;
+  border-radius: 14px;
+}
+.review-item dt, .review-item strong, .profile-summary dt { color: #087680; }
+.stat strong { color: #07314a; }
+.stat span { color: #4f697a; }
+.stat-soon strong { color: #a45f05; }
+.stat-overdue strong { color: #ad3434; }
+
+/* PAGE TITLES / DATA TABLES ----------------------------------------- */
+.page-heading .hero-label { color: #087f86; }
+.page-heading h1 { font-weight: 800; }
+.data-table thead th { background: #eaf6f8; color: #335366; }
+.data-table th, .data-table td { border-bottom-color: #dcebef; }
+.data-table tr.urgency-overdue { background: #fffafa; }
+.data-table tbody tr:hover:not(.urgency-overdue) { background: #f4fbfc; }
+.empty-state { color: #526b7c; }
+.empty-state a, .reminder-link { color: #087b85; }
+
+/* REMINDERS: preserve warning meaning ------------------------------- */
+.reminder-banner {
+  background: #f1fafb;
+  border: 1px solid #bfe1e8;
+  border-left: 6px solid #0baab3;
+}
+.reminder-item { border-color: #d5e8ec; background: #ffffff; }
+.reminder-overdue, .reminder-urgent { background: #fff5f4; border-color: #e8a3a1; }
+
+/* STATUS CHIPS: keep distinct status meanings ----------------------- */
+.status-researching { background: #e8f4ff; color: #15558d; border-color: #bfddf0; }
+.status-drafting { background: #e3f8f5; color: #0a6968; border-color: #a4ded7; }
+.status-submitted { background: #f0ecff; color: #5c3b8d; border-color: #d9cbf0; }
+.status-awarded { background: #e9f9ee; color: #17643c; border-color: #b4e4c5; }
+.status-declined { background: #eff2f5; color: #4c616f; border-color: #dce3e9; }
+
+/* PROJECT RESOURCES: same dark/teal brand canvas --------------------- */
+.project-resources {
+  background: linear-gradient(125deg, #031429, #063c52 70%, #087f7a);
+  border: 1px solid rgba(0, 217, 206, .22);
+  border-radius: 25px;
+  box-shadow: 0 16px 42px rgba(2, 27, 49, .18);
+}
+.project-resources::after { background: rgba(0, 217, 206, .14); }
+.resources-heading h1, .resources-heading h2, .resource-card h3 { color: #ffffff; }
+.resources-heading p, .resource-card p { color: #d1e9ee; }
+.resource-card {
+  background: rgba(255, 255, 255, .085);
+  border: 1px solid rgba(111, 242, 230, .27);
+  border-radius: 18px;
+}
+.resource-number, .summary-label, .team-credit strong { color: #65faeb; }
+.resource-links a { color: #80fff1; border-bottom-color: rgba(255, 255, 255, .16); }
+.resource-links a:hover { color: #ffffff; }
+.project-summary { background: rgba(255, 255, 255, .07); }
+.team-credit { color: #d9f1f2; }
+
+/* Errors and success messages stay semantically distinct. */
+.success-message { background: #e6f9ed; border-color: #a6e1bf; color: #17643d; }
+.error-message { background: #fff4f4; border-color: #edb4b4; color: #9f232b; }
+[aria-invalid="true"] { border-color: #c43d42; }
+
+/* MOBILE ADJUSTMENTS ------------------------------------------------ */
+@media (max-width: 960px) {
+  .topbar { padding: 14px 5%; }
+  .main-nav { gap: 5px; }
+}
+@media (max-width: 700px) {
+  .topbar { padding: 16px 5%; }
+  .page-container { width: 94%; margin-top: 24px; }
+  .hero { padding: 28px 22px; border-radius: 20px; }
+  .hero h1, .hero h2 { font-size: clamp(28px, 8vw, 36px); }
+  .card, .grant-wizard { border-radius: 17px; }
+  .draft-card { border-radius: 15px; }
+  .nav-link { padding: 9px 12px; }
+}
+/* <<< GRANTFLOW_THEME_END <<< */
+
+/* >>> GRANTFLOW_ALIGN_V3_START >>> */
+/* GrantFlow layout v3: correct the page's alignment at its source. */
+#root { text-align: left; }
+
+/* Project Resources — keep the heading and card copy on one left edge. */
+.project-resources.grantflow-resource-layout,
+.project-resources.grantflow-resource-layout .resources-heading,
+.project-resources.grantflow-resource-layout .resource-grid,
+.project-resources.grantflow-resource-layout .resource-card,
+.project-resources.grantflow-resource-layout .resource-number,
+.project-resources.grantflow-resource-layout .resource-links,
+.project-resources.grantflow-resource-layout .team-credit {
+  text-align: left !important;
+}
+.project-resources.grantflow-resource-layout .resources-heading {
+  display: block !important;
+  width: 100%;
+  margin: 0 0 28px 0;
+  padding: 0;
+}
+.project-resources.grantflow-resource-layout .resources-heading > :is(.hero-label, h1, h2, p) {
+  display: block;
+  width: auto;
+  max-width: 760px;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  text-align: left !important;
+}
+.project-resources.grantflow-resource-layout .resources-heading > .hero-label {
+  margin-bottom: 10px;
+}
+.project-resources.grantflow-resource-layout .resources-heading > :is(h1, h2) {
+  margin-top: 0;
+  margin-bottom: 12px;
+  line-height: 1.2;
+}
+.project-resources.grantflow-resource-layout .resources-heading > p {
+  line-height: 1.65;
+}
+.project-resources.grantflow-resource-layout .resource-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+.project-resources.grantflow-resource-layout .resource-card > :is(.resource-number, h3, p),
+.project-resources.grantflow-resource-layout .resource-links,
+.project-resources.grantflow-resource-layout .resource-links a {
+  text-align: left !important;
+}
+.project-resources.grantflow-resource-layout .resource-links {
+  width: 100%;
+  margin-top: 22px;
+}
+.project-resources.grantflow-resource-layout .resource-card p { min-height: 3.1em; }
+
+/* Deadlines — use a real status-control column, rather than two inline elements. */
+.grantflow-status-cell {
+  text-align: left !important;
+  vertical-align: middle;
+}
+.grantflow-status-cell .grantflow-status-stack {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  text-align: left !important;
+}
+.grantflow-status-cell .grantflow-status-stack .status-badge {
+  display: inline-flex !important;
+  width: fit-content !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  vertical-align: middle;
+}
+.grantflow-status-cell .grantflow-status-stack select.inline-input {
+  display: block !important;
+  width: min(190px, 100%) !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 9px 11px;
+  height: auto;
+  min-height: 40px;
+  box-sizing: border-box;
+}
+.card[aria-labelledby="deadline-filters-heading"] .data-table { table-layout: fixed; width: 100%; }
+.card[aria-labelledby="deadline-filters-heading"] .data-table thead th:nth-child(1) { width: 23%; }
+.card[aria-labelledby="deadline-filters-heading"] .data-table thead th:nth-child(2) { width: 16%; }
+.card[aria-labelledby="deadline-filters-heading"] .data-table thead th:nth-child(3) { width: 22%; }
+.card[aria-labelledby="deadline-filters-heading"] .data-table thead th:nth-child(4) { width: 15%; }
+.card[aria-labelledby="deadline-filters-heading"] .data-table thead th:nth-child(5) { width: 24%; }
+.card[aria-labelledby="deadline-filters-heading"] .data-table :is(th, td) {
+  text-align: left;
+  vertical-align: middle;
+}
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  .card[aria-labelledby="deadline-filters-heading"] .data-table { min-width: 860px; }
+}
+@media (max-width: 700px) {
+  .project-resources.grantflow-resource-layout .resource-card p { min-height: 0; }
+  .card[aria-labelledby="deadline-filters-heading"] .data-table { table-layout: auto; min-width: 0; }
+  .grantflow-status-cell .grantflow-status-stack select.inline-input { width: 100% !important; }
+}
+/* <<< GRANTFLOW_ALIGN_V3_END <<< */
