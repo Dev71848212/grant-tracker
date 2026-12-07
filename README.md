@@ -117,3 +117,39 @@ frontend/
   scripts/            page-load measurement
 docs/                 project documentation, diagrams, metrics
 ```
+
+## Phase 2 — Design Patterns and Testing
+
+We added three design patterns to improve the Grant Tracker.
+
+### Design Patterns
+
+1. **Memento:** Saves previous grant versions so users can Undo and Redo changes. Revision history is stored in SQLite.
+2. **Strategy:** Separates deadline reminder rules into overdue, due-today, and future-deadline strategies.
+3. **Factory Method:** Creates different grant-writing guidance for nonprofit, student, community, and general organizations. The new guidance API is implemented in the backend; frontend integration still needs verification.
+
+### Testing Results
+
+- 61 backend pytest tests passed.
+- 96% backend application-code coverage.
+- The required coverage minimum is 80%.
+- Coverage excludes test files and migrations.
+
+To reproduce the tests:
+
+```bash
+cd backend
+source venv/bin/activate
+python -m pip install pytest pytest-django pytest-cov
+python -m pytest clients/tests --ds=config.settings --cov=clients --cov-report=term
+python -m coverage report --omit='*/tests/*,*/migrations/*'
+```
+
+### Phase 2 Documentation
+
+- [Architecture Overview](docs/ARCHITECTURE_OVERVIEW.md)
+- [UML Class Diagram](docs/diagrams/WHOLE_APP_CLASS_DIAGRAM.md)
+- [Sequence Diagrams](docs/diagrams/SEQUENCE_DIAGRAMS.md)
+- [Three Design Pattern Cards](docs/PATTERN_CARDS_ALL_THREE.md)
+- [Coverage Report](docs/phase2-coverage.txt)
+- [User Guide](docs/project-documentation.md#9-user-guide)

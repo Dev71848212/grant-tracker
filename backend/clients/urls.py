@@ -1,11 +1,14 @@
 from django.urls import path
 
 from .views import (
+    GrantTemplateInfoView,
     ClientProfileDetailView,
     ClientProfileListCreateView,
     DeadlineRemindersView,
     GrantDraftDetailView,
     GrantDraftListCreateView,
+    GrantUndoView,
+    GrantRedoView,
     ReportingRequirementCompleteView,
     ReportingRequirementDetailView,
     ReportingRequirementListCreateView,
@@ -13,12 +16,15 @@ from .views import (
 )
 
 urlpatterns = [
+    path('grant-template/', GrantTemplateInfoView.as_view()),
     path('clients/', ClientProfileListCreateView.as_view()),
     path('clients/<int:pk>/', ClientProfileDetailView.as_view()),
 
     path('grants/', GrantDraftListCreateView.as_view()),
     path('grants/upcoming/', UpcomingDeadlinesView.as_view()),
     path('grants/<int:pk>/', GrantDraftDetailView.as_view()),
+    path('grants/<int:pk>/undo/', GrantUndoView.as_view()),
+    path('grants/<int:pk>/redo/', GrantRedoView.as_view()),
 
     path('reminders/', DeadlineRemindersView.as_view()),
 

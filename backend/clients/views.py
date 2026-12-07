@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -9,6 +9,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import ClientProfile, GrantDraft, ReportingRequirement
+from .deadline_strategy import ReminderService
+from .grant_template_factory import get_template_creator
 from .serializers import (
     ClientProfileSerializer,
     GrantDraftSerializer,
@@ -161,15 +163,9 @@ class DeadlineRemindersView(APIView):
         reminders = []
         for grant in queryset.order_by("deadline", "id"):
             days = grant.days_until_deadline
-            if days < 0:
-                message = f"{grant.grant_title} was due {abs(days)} day(s) ago ({grant.deadline:%b %d, %Y})."
-                level = "overdue"
-            elif days == 0:
-                message = f"{grant.grant_title} is due today ({grant.deadline:%b %d, %Y})."
-                level = "urgent"
-            else:
-                message = f"{grant.grant_title} is due in {days} day(s) ({grant.deadline:%b %d, %Y})."
-                level = "urgent" if days <= 2 else "upcoming"
+            level, message = ReminderService().describe(
+                grant.grant_title, grant.deadline, days
+            )
 
             reminders.append(
                 {
@@ -249,3 +245,140 @@ class ReportingRequirementCompleteView(APIView):
 
         serializer = ReportingRequirementSerializer(requirement)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class GrantUndoView(APIView):
+    """Restore the latest saved grant revision."""
+
+    def post(self, request, pk):
+        from django.db import transaction
+        from .models import GrantRevision
+        from .grant_memento import GrantDraftEditor, GrantSnapshot
+
+        with transaction.atomic():
+            grant = get_object_or_404(
+                GrantDraft.objects.select_for_update(), pk=pk
+            )
+
+            previous = (
+                GrantRevision.objects.filter(grant=grant, stack="undo")
+                .order_by("-created_at", "-id")
+                .first()
+            )
+
+            if previous is None:
+                return Response(
+                    {"detail": "Nothing to undo."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            editor = GrantDraftEditor(
+                **{
+                    field: (
+                        getattr(grant, field).isoformat()
+                        if field == "deadline" and getattr(grant, field)
+                        else getattr(grant, field) or ""
+                        if field == "deadline"
+                        else getattr(grant, field)
+                    )
+                    for field in GrantDraftEditor.FIELDS
+                }
+            )
+
+            current_snapshot = editor.save()
+
+            GrantRevision.objects.create(
+                grant=grant,
+                stack="redo",
+                snapshot={
+                    field: getattr(current_snapshot, field)
+                    for field in editor.FIELDS
+                },
+            )
+
+            editor.restore(GrantSnapshot(**previous.snapshot))
+
+            for field in editor.FIELDS:
+                value = getattr(editor, field)
+                if field == "deadline":
+                    value = date.fromisoformat(value) if value else None
+                setattr(grant, field, value)
+
+            grant.save()
+            previous.delete()
+
+        return Response(GrantDraftSerializer(grant).data)
+
+
+class GrantRedoView(APIView):
+    """Reapply the latest undone grant revision."""
+
+    def post(self, request, pk):
+        from django.db import transaction
+        from .models import GrantRevision
+        from .grant_memento import GrantDraftEditor, GrantSnapshot
+
+        with transaction.atomic():
+            grant = get_object_or_404(
+                GrantDraft.objects.select_for_update(), pk=pk
+            )
+
+            next_revision = (
+                GrantRevision.objects.filter(grant=grant, stack="redo")
+                .order_by("-created_at", "-id")
+                .first()
+            )
+
+            if next_revision is None:
+                return Response(
+                    {"detail": "Nothing to redo."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            current = {
+                field: (
+                    grant.deadline.isoformat()
+                    if grant.deadline else ""
+                ) if field == "deadline" else getattr(grant, field)
+                for field in GrantDraftEditor.FIELDS
+            }
+
+            editor = GrantDraftEditor(**current)
+            current_snapshot = editor.save()
+
+            GrantRevision.objects.create(
+                grant=grant,
+                stack="undo",
+                snapshot={
+                    field: getattr(current_snapshot, field)
+                    for field in editor.FIELDS
+                },
+            )
+
+            editor.restore(GrantSnapshot(**next_revision.snapshot))
+
+            for field in editor.FIELDS:
+                value = getattr(editor, field)
+                if field == "deadline":
+                    value = date.fromisoformat(value) if value else None
+                setattr(grant, field, value)
+
+            grant.save()
+            next_revision.delete()
+
+        return Response(GrantDraftSerializer(grant).data)
+
+
+class GrantTemplateInfoView(APIView):
+    """Return Factory Method guidance for a selected organization type."""
+
+    def get(self, request):
+        kind = request.query_params.get("organization_type", "nonprofit")
+        try:
+            template = get_template_creator(kind).create_template()
+        except ValueError:
+            return Response(
+                {"organization_type": ["Unsupported organization type."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(template.as_dict())

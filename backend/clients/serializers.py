@@ -27,6 +27,56 @@ class GrantDraftSerializer(serializers.ModelSerializer):
         model = GrantDraft
         fields = '__all__'
 
+    def update(self, instance, validated_data):
+        """Save the previous grant version before editing."""
+
+        from django.db import transaction
+        from .models import GrantRevision
+        from .grant_memento import GrantDraftEditor
+
+        # Don't create a revision if nothing actually changed.
+        changed = any(
+            getattr(instance, field) != value
+            for field, value in validated_data.items()
+        )
+
+        if not changed:
+            return instance
+
+        # Build a Memento from the current saved grant.
+        editor = GrantDraftEditor(
+            grant_title=instance.grant_title,
+            deadline=instance.deadline.isoformat() if instance.deadline else "",
+            status=instance.status,
+            problem_statement=instance.problem_statement,
+            goals=instance.goals,
+            target_population=instance.target_population,
+            planned_activities=instance.planned_activities,
+            budget_summary=instance.budget_summary,
+            evaluation_plan=instance.evaluation_plan,
+        )
+
+        snapshot = editor.save()
+
+        # Save the snapshot and the new grant together.
+        with transaction.atomic():
+            # A new edit clears the previous redo history.
+            GrantRevision.objects.filter(
+                grant=instance,
+                stack="redo",
+            ).delete()
+
+            GrantRevision.objects.create(
+                grant=instance,
+                stack="undo",
+                snapshot={
+                    field: getattr(snapshot, field)
+                    for field in editor.FIELDS
+                },
+            )
+
+            return super().update(instance, validated_data)
+
     def get_open_reporting_count(self, obj):
         # Uses the annotated value from the view when present to avoid
         # one extra query per grant.
@@ -51,7 +101,8 @@ class ReportingRequirementSerializer(serializers.ModelSerializer):
         model = ReportingRequirement
         fields = '__all__'
         read_only_fields = ["completed_at", "created_at", "updated_at"]
-
+    
+    
     def get_is_overdue(self, obj):
         return not obj.is_complete and obj.days_until_due < 0
 

@@ -115,3 +115,26 @@ class ReportingRequirement(models.Model):
         elif not self.is_complete:
             self.completed_at = None
         super().save(*args, **kwargs)
+
+
+class GrantRevision(models.Model):
+    """Stores a saved snapshot of a grant application."""
+
+    grant = models.ForeignKey(
+        GrantDraft,
+        on_delete=models.CASCADE,
+        related_name="revisions",
+    )
+    snapshot = models.JSONField()
+    stack = models.CharField(
+        max_length=4,
+        choices=[("undo", "Undo"), ("redo", "Redo")],
+        default="undo",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"Revision for grant #{self.grant_id}"
