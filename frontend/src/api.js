@@ -56,6 +56,9 @@ export const api = {
 
   listGrants: (params) => request("/grants/", { params }),
   exportGrants: (clientId) => request("/grants/export/", { params: { client: clientId } }),
+  escalateGrant: (id, reason = "") => request(`/grants/${id}/escalate/`, {
+    method: "POST", body: { reason },
+  }),
   undoGrant: (id) => request(`/grants/${id}/undo/`, { method: "POST" }),
   redoGrant: (id) => request(`/grants/${id}/redo/`, { method: "POST" }),
   createGrant: (data) => request("/grants/", { method: "POST", body: data }),

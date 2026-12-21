@@ -1039,6 +1039,17 @@ ul.draft-grid {
 .draft-deadline.urgency-overdue { color: #a52a2a; }
 .draft-deadline.urgency-soon { color: #8a4b00; }
 
+.draft-photos {
+  margin: 8px 0;
+  font-size: 0.9rem;
+}
+
+.draft-photos ol {
+  margin: 4px 0 0;
+  padding-left: 22px;
+  overflow-wrap: anywhere;
+}
+
 .draft-reporting {
   font-size: 13px;
   color: #1d6531;

@@ -42,7 +42,7 @@ class ApplicationStatusTests(APITestCase):
 
     def test_status_choices_match_the_requirements(self):
         labels = [label for _value, label in GrantDraft.STATUS_CHOICES]
-        self.assertEqual(labels, ["Researching", "Drafting", "Submitted", "Awarded", "Declined"])
+        self.assertEqual(labels, ["Researching", "Drafting", "Submitted", "Under Review", "Escalated", "Resolved", "Awarded", "Declined"])
 
     def test_new_drafts_default_to_drafting(self):
         response = self.client.post("/api/grants/", grant_payload(self.profile.id), format="json")

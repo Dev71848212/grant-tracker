@@ -26,12 +26,17 @@ export const GRANT_STATUSES = [
   { value: "researching", label: "Researching" },
   { value: "drafting", label: "Drafting" },
   { value: "submitted", label: "Submitted" },
+  { value: "under_review", label: "Under Review" },
   { value: "awarded", label: "Awarded" },
   { value: "declined", label: "Declined" },
 ];
+
+// Statuses an administrator controls. The API refuses changes to these grants.
+export const LOCKED_STATUSES = ["escalated", "resolved"];
 
 export const organizationLabel = (value) =>
   ORGANIZATION_TYPES.find((type) => type.value === value)?.label || "Other";
 
 export const statusLabel = (value) =>
-  GRANT_STATUSES.find((status) => status.value === value)?.label || value;
+  GRANT_STATUSES.find((status) => status.value === value)?.label ||
+  ({ escalated: "Escalated", resolved: "Resolved" }[value] || value);

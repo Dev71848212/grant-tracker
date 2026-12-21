@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ClientProfile, GrantDraft, ReportingRequirement
+from .models import AdminNotification, ClientProfile, GrantDraft, ReportingRequirement
 
 
 @admin.register(ClientProfile)
@@ -30,3 +30,11 @@ class ReportingRequirementAdmin(admin.ModelAdmin):
     list_display = ("title", "grant", "due_date", "is_complete")
     list_filter = ("is_complete",)
     search_fields = ("title", "grant__grant_title")
+
+
+@admin.register(AdminNotification)
+class AdminNotificationAdmin(admin.ModelAdmin):
+    list_display = ("grant", "message", "created_at", "resolved_at", "resolved_by")
+    list_filter = ("created_at", "resolved_at")
+    search_fields = ("grant__grant_title", "message")
+    readonly_fields = ("grant", "message", "created_at", "resolved_at", "resolved_by")

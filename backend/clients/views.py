@@ -1,15 +1,18 @@
 from datetime import date, timedelta
 
+from django.db import transaction
+
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import ClientProfile, GrantDraft, ReportingRequirement
+from .models import AdminNotification, ClientProfile, GrantDraft, ReportingRequirement
 from .deadline_strategy import ReminderService
 from .grant_template_factory import get_template_creator
 from .serializers import (
@@ -48,6 +51,24 @@ def grant_queryset():
     )
 
 
+def reject_if_locked(grant, user):
+    """Block API changes to escalated and resolved grants.
+
+    Staff are blocked too, so a locked status never enters the Undo/Redo
+    history. Staff resolve through the resolve endpoint and can reopen a
+    grant in Django Admin.
+    """
+    if grant.status not in GrantDraft.LOCKED_STATUSES:
+        return
+    if not user.is_staff:
+        raise PermissionDenied(
+            "Only an administrator may change an escalated or resolved grant."
+        )
+    if grant.status == GrantDraft.STATUS_ESCALATED:
+        raise ValidationError({"status": "Use the dedicated resolve endpoint."})
+    raise ValidationError({"status": "Reopen this grant in Django Admin first."})
+
+
 # ---------------------------------------------------------------------------
 # Client profiles (IR1, IR2)
 # ---------------------------------------------------------------------------
@@ -60,6 +81,15 @@ class ClientProfileListCreateView(generics.ListCreateAPIView):
 class ClientProfileDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = ClientProfile.objects.all()
     serializer_class = ClientProfileSerializer
+
+    def perform_destroy(self, instance):
+        # Deleting a client cascades to its grants and their notifications.
+        locked = instance.grant_drafts.filter(
+            status__in=GrantDraft.LOCKED_STATUSES
+        ).first()
+        if locked is not None:
+            reject_if_locked(locked, self.request.user)
+        instance.delete()
 
 
 # ---------------------------------------------------------------------------
@@ -101,6 +131,86 @@ class GrantDraftDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return grant_queryset()
+
+    def update(self, request, *args, **kwargs):
+        reject_if_locked(self.get_object(), request.user)
+        return super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        reject_if_locked(self.get_object(), request.user)
+        return super().destroy(request, *args, **kwargs)
+
+
+# TC-53 / CR-1: Escalation with a persistent administrator inbox.
+# The public student app has no coordinator login yet, so starting an
+# escalation follows the existing open API. Resolving it is staff-only.
+class GrantEscalateView(APIView):
+    """POST /api/grants/<id>/escalate/ (only from Under Review)."""
+
+    def post(self, request, pk):
+        reason = request.data.get("reason", "")
+        if not isinstance(reason, str):
+            raise ValidationError({"reason": "Must be a string."})
+        reason = reason.strip()[:2000]
+        with transaction.atomic():
+            grant = get_object_or_404(GrantDraft.objects.select_for_update(), pk=pk)
+            if grant.status != GrantDraft.STATUS_UNDER_REVIEW:
+                raise ValidationError(
+                    {"status": "Only grants Under Review can be escalated."}
+                )
+            grant.status = GrantDraft.STATUS_ESCALATED
+            grant.save(update_fields=["status", "updated_at"])
+            notice = AdminNotification.objects.create(
+                grant=grant,
+                message=reason or f"Urgent review requested for {grant.grant_title}.",
+            )
+        return Response({"grant": grant.id, "status": grant.status,
+                         "notification_id": notice.id}, status=status.HTTP_200_OK)
+
+
+class GrantResolveView(APIView):
+    """POST /api/grants/<id>/resolve/ -- authenticated staff only."""
+
+    permission_classes = [IsAdminUser]
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            grant = get_object_or_404(GrantDraft.objects.select_for_update(), pk=pk)
+            if grant.status != GrantDraft.STATUS_ESCALATED:
+                raise ValidationError({"status": "Grant is not escalated."})
+            notice = (
+                AdminNotification.objects.select_for_update()
+                .filter(grant=grant, resolved_at__isnull=True)
+                .order_by("-created_at", "-id")
+                .first()
+            )
+            if notice is None:
+                raise ValidationError({"status": "No pending notification found."})
+            grant.status = GrantDraft.STATUS_RESOLVED
+            grant.save(update_fields=["status", "updated_at"])
+            notice.resolved_at = timezone.now()
+            notice.resolved_by = request.user
+            notice.save(update_fields=["resolved_at", "resolved_by"])
+        return Response({"grant": grant.id, "status": grant.status,
+                         "notification_id": notice.id}, status=status.HTTP_200_OK)
+
+
+class AdminNotificationsView(APIView):
+    """GET /api/admin/notifications/ -- staff-only notification inbox."""
+
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        notices = AdminNotification.objects.select_related("grant").filter(
+            resolved_at__isnull=True
+        )
+        records = [
+            {"id": n.id, "grant": n.grant_id,
+             "grant_title": n.grant.grant_title, "message": n.message,
+             "created_at": n.created_at.isoformat()}
+            for n in notices
+        ]
+        return Response({"count": len(records), "notifications": records})
 
 
 class GrantJSONExportView(APIView):
@@ -299,6 +409,7 @@ class GrantUndoView(APIView):
             grant = get_object_or_404(
                 GrantDraft.objects.select_for_update(), pk=pk
             )
+            reject_if_locked(grant, request.user)
 
             previous = (
                 GrantRevision.objects.filter(grant=grant, stack="undo")
@@ -364,6 +475,7 @@ class GrantRedoView(APIView):
             grant = get_object_or_404(
                 GrantDraft.objects.select_for_update(), pk=pk
             )
+            reject_if_locked(grant, request.user)
 
             next_revision = (
                 GrantRevision.objects.filter(grant=grant, stack="redo")
