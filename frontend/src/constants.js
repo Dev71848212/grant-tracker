@@ -26,6 +26,7 @@ export const GRANT_STATUSES = [
   { value: "researching", label: "Researching" },
   { value: "drafting", label: "Drafting" },
   { value: "submitted", label: "Submitted" },
+  { value: "under_review", label: "Under Review" },
   { value: "awarded", label: "Awarded" },
   { value: "declined", label: "Declined" },
 ];
@@ -34,4 +35,5 @@ export const organizationLabel = (value) =>
   ORGANIZATION_TYPES.find((type) => type.value === value)?.label || "Other";
 
 export const statusLabel = (value) =>
-  GRANT_STATUSES.find((status) => status.value === value)?.label || value;
+  GRANT_STATUSES.find((status) => status.value === value)?.label ||
+  ({ escalated: "Escalated", resolved: "Resolved" }[value] || value);

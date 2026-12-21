@@ -6,6 +6,9 @@ from .views import (
     ClientProfileListCreateView,
     DeadlineRemindersView,
     GrantDraftDetailView,
+    GrantEscalateView,
+    GrantResolveView,
+    AdminNotificationsView,
     GrantDraftListCreateView,
     GrantJSONExportView,
     GrantUndoView,
@@ -27,6 +30,9 @@ urlpatterns = [
     path('grants/<int:pk>/', GrantDraftDetailView.as_view()),
     path('grants/<int:pk>/undo/', GrantUndoView.as_view()),
     path('grants/<int:pk>/redo/', GrantRedoView.as_view()),
+    path('grants/<int:pk>/escalate/', GrantEscalateView.as_view()),
+    path('grants/<int:pk>/resolve/', GrantResolveView.as_view()),
+    path('admin/notifications/', AdminNotificationsView.as_view()),
 
     path('reminders/', DeadlineRemindersView.as_view()),
 

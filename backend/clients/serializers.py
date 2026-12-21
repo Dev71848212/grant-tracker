@@ -27,6 +27,14 @@ class GrantDraftSerializer(serializers.ModelSerializer):
         model = GrantDraft
         fields = '__all__'
 
+    def validate_status(self, value):
+        # Escalation/resolution must run through the audited API actions.
+        if value in {GrantDraft.STATUS_ESCALATED, GrantDraft.STATUS_RESOLVED}:
+            raise serializers.ValidationError(
+                "Use the dedicated escalate/resolve endpoint for this status."
+            )
+        return value
+
     def update(self, instance, validated_data):
         """Save the previous grant version before editing."""
 

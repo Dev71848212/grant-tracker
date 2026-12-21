@@ -172,6 +172,22 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
     }
   };
 
+  const handleEscalate = async (draft) => {
+    setError("");
+    setStatusMessage("");
+    setSaving(true);
+    try {
+      await api.escalateGrant(draft.id);
+      await loadDrafts();
+      notifyGrantsChanged();
+      setStatusMessage(`"${draft.grant_title}" escalated for administrator review.`);
+    } catch (err) {
+      setError(`Could not escalate grant. ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleUndoRedo = async (draft, action) => {
     setError("");
     setStatusMessage("");
@@ -465,8 +481,12 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 <select
                   id={`status-${draft.id}`}
                   value={draft.status}
+                  disabled={saving || ["escalated", "resolved"].includes(draft.status)}
                   onChange={(e) => handleStatusChange(draft, e.target.value)}
                 >
+                  {!GRANT_STATUSES.some((option) => option.value === draft.status) && (
+                    <option value={draft.status}>{statusLabel(draft.status)}</option>
+                  )}
                   {GRANT_STATUSES.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
@@ -482,11 +502,17 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 </p>
               )}
 
+              {draft.status === "under_review" && (
+                <button type="button" className="secondary-btn" disabled={saving}
+                  onClick={() => handleEscalate(draft)}>
+                  Escalate for Admin Review
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleUndoRedo(draft, "undo")}
                 className="secondary-btn"
-                disabled={saving}
+                disabled={saving || draft.status === "escalated"}
               >
                 Undo
               </button>
@@ -494,7 +520,7 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 type="button"
                 onClick={() => handleUndoRedo(draft, "redo")}
                 className="secondary-btn"
-                disabled={saving}
+                disabled={saving || draft.status === "escalated"}
               >
                 Redo
               </button>
@@ -503,6 +529,7 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 onClick={() => handleEdit(draft)}
                 className="secondary-btn"
                 aria-label={`Edit draft ${draft.grant_title}`}
+                disabled={["escalated", "resolved"].includes(draft.status)}
               >
                 Edit Draft
               </button>

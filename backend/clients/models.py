@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -32,6 +33,9 @@ class GrantDraft(models.Model):
     STATUS_RESEARCHING = 'researching'
     STATUS_DRAFTING = 'drafting'
     STATUS_SUBMITTED = 'submitted'
+    STATUS_UNDER_REVIEW = 'under_review'
+    STATUS_ESCALATED = 'escalated'
+    STATUS_RESOLVED = 'resolved'
     STATUS_AWARDED = 'awarded'
     STATUS_DECLINED = 'declined'
 
@@ -39,6 +43,9 @@ class GrantDraft(models.Model):
         (STATUS_RESEARCHING, 'Researching'),
         (STATUS_DRAFTING, 'Drafting'),
         (STATUS_SUBMITTED, 'Submitted'),
+        (STATUS_UNDER_REVIEW, 'Under Review'),
+        (STATUS_ESCALATED, 'Escalated'),
+        (STATUS_RESOLVED, 'Resolved'),
         (STATUS_AWARDED, 'Awarded'),
         (STATUS_DECLINED, 'Declined'),
     ]
@@ -46,7 +53,7 @@ class GrantDraft(models.Model):
     # Statuses where the team still has work to do before the deadline.
     ACTIVE_STATUSES = [STATUS_RESEARCHING, STATUS_DRAFTING]
     # Statuses where a decision has been made, so the deadline no longer matters.
-    CLOSED_STATUSES = [STATUS_AWARDED, STATUS_DECLINED]
+    CLOSED_STATUSES = [STATUS_AWARDED, STATUS_DECLINED, STATUS_RESOLVED]
 
     client = models.ForeignKey(
         ClientProfile,
@@ -116,6 +123,27 @@ class ReportingRequirement(models.Model):
         elif not self.is_complete:
             self.completed_at = None
         super().save(*args, **kwargs)
+
+
+class AdminNotification(models.Model):
+    """Persistent, Django-admin-visible inbox item for an escalated grant."""
+
+    grant = models.ForeignKey(
+        GrantDraft, on_delete=models.CASCADE, related_name="admin_notifications"
+    )
+    message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="resolved_grant_notifications",
+    )
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"Escalation notice for grant #{self.grant_id}"
 
 
 class GrantRevision(models.Model):
