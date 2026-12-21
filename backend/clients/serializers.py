@@ -22,6 +22,10 @@ class GrantDraftSerializer(serializers.ModelSerializer):
     )
     days_until_deadline = serializers.IntegerField(read_only=True)
     open_reporting_count = serializers.SerializerMethodField()
+    # A bare JSONField accepts any JSON, which breaks Undo and the export.
+    photo_filenames = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
 
     class Meta:
         model = GrantDraft

@@ -2,7 +2,7 @@
 
 from rest_framework.test import APITestCase
 from clients.models import GrantDraft
-from .helpers import make_client, grant_payload
+from .helpers import make_client, make_grant, grant_payload
 
 
 class GrantPhotoAPITests(APITestCase):
@@ -62,3 +62,37 @@ class GrantPhotoAPITests(APITestCase):
             pk=created.data["id"]
         )
         self.assertEqual(grant.photo_filenames, edited)
+
+    def test_photo_filenames_must_be_a_list_of_names(self):
+        grant = make_grant(make_client(), photo_filenames=["front.jpg"])
+        url = f"/api/grants/{grant.id}/"
+        for bad in ["a.jpg", 5, {"name": "a.jpg"}, [None], [["a.jpg"]], [""], None]:
+            with self.subTest(value=bad):
+                response = self.client.patch(
+                    url, {"photo_filenames": bad}, format="json"
+                )
+                self.assertEqual(response.status_code, 400)
+        grant.refresh_from_db()
+        self.assertEqual(grant.photo_filenames, ["front.jpg"])
+
+    def test_undo_restores_order_duplicates_and_empty_list(self):
+        grant = make_grant(make_client())
+        url = f"/api/grants/{grant.id}/"
+        versions = [[], ["b.jpg", "a.jpg", "b.jpg"], ["a.jpg", "b.jpg"]]
+        for names in versions[1:]:
+            response = self.client.patch(
+                url, {"photo_filenames": names}, format="json"
+            )
+            self.assertEqual(response.status_code, 200)
+        for expected in reversed(versions[:-1]):
+            undone = self.client.post(url + "undo/")
+            self.assertEqual(undone.data["photo_filenames"], expected)
+
+    def test_full_update_without_photos_keeps_them(self):
+        profile = make_client()
+        grant = make_grant(profile, photo_filenames=["front.jpg"])
+        response = self.client.put(
+            f"/api/grants/{grant.id}/", grant_payload(profile.id), format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["photo_filenames"], ["front.jpg"])

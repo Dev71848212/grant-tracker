@@ -3,7 +3,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from clients.models import AdminNotification, GrantDraft
+from clients.models import AdminNotification, ClientProfile, GrantDraft
 from .helpers import make_client, make_grant, grant_payload
 
 
@@ -98,3 +98,53 @@ class GrantEscalationAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(result.status_code, 400)
+
+    def resolve_as_staff(self):
+        # The PATCH leaves an Undo revision behind, as a real user would.
+        self.client.patch(self.detail_url, {"goals": "Edited goals"}, format="json")
+        self.escalate()
+        self.client.force_authenticate(user=self.staff)
+        self.assertEqual(self.client.post(self.resolve_url).status_code, 200)
+        self.client.force_authenticate(user=None)
+
+    def assert_every_change_refused(self, expected_code):
+        responses = {
+            "patch": self.client.patch(
+                self.detail_url, {"status": "drafting"}, format="json"
+            ),
+            "undo": self.client.post(self.detail_url + "undo/"),
+            "redo": self.client.post(self.detail_url + "redo/"),
+            "delete": self.client.delete(self.detail_url),
+            "delete client": self.client.delete(f"/api/clients/{self.grant.client_id}/"),
+        }
+        for action, response in responses.items():
+            with self.subTest(action=action):
+                self.assertEqual(response.status_code, expected_code)
+
+    def test_resolved_grant_cannot_be_changed_by_anyone_but_an_admin(self):
+        self.resolve_as_staff()
+        for user in [None, self.member]:
+            self.client.force_authenticate(user=user)
+            self.assert_every_change_refused(403)
+        self.grant.refresh_from_db()
+        self.assertEqual(self.grant.status, GrantDraft.STATUS_RESOLVED)
+        self.assertEqual(self.grant.goals, "Edited goals")
+
+    def test_staff_cannot_put_a_locked_status_into_undo_history(self):
+        self.resolve_as_staff()
+        self.client.force_authenticate(user=self.staff)
+        self.assert_every_change_refused(400)
+        statuses = [r.snapshot["status"] for r in self.grant.revisions.all()]
+        self.assertEqual(statuses, [GrantDraft.STATUS_UNDER_REVIEW])
+
+    def test_client_with_escalated_grant_cannot_be_deleted(self):
+        self.escalate()
+        url = f"/api/clients/{self.grant.client_id}/"
+        self.assertEqual(self.client.delete(url).status_code, 403)
+        self.assertTrue(GrantDraft.objects.filter(pk=self.grant.pk).exists())
+        self.assertEqual(AdminNotification.objects.count(), 1)
+
+    def test_client_without_locked_grants_can_still_be_deleted(self):
+        url = f"/api/clients/{self.grant.client_id}/"
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertFalse(ClientProfile.objects.filter(pk=self.grant.client_id).exists())

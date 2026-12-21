@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, notifyGrantsChanged } from "./api";
-import { GRANT_STATUSES, ORGANIZATION_GUIDANCE, organizationLabel, statusLabel } from "./constants";
+import { GRANT_STATUSES, LOCKED_STATUSES, ORGANIZATION_GUIDANCE, organizationLabel, statusLabel } from "./constants";
 import { formatDate, relativeDays, urgencyClass } from "./dates";
 import Message from "./components/Message";
 import StatusBadge from "./components/StatusBadge";
@@ -17,6 +17,7 @@ const EMPTY_GRANT = {
   planned_activities: "",
   budget_summary: "",
   evaluation_plan: "",
+  photo_filenames: "", // one filename per line while editing
 };
 
 // Required fields per step, with the message shown when one is empty.
@@ -42,9 +43,15 @@ const STEP_TITLES = {
 };
 
 function toForm(draft) {
-  return Object.fromEntries(
+  const form = Object.fromEntries(
     Object.keys(EMPTY_GRANT).map((key) => [key, draft[key] ?? EMPTY_GRANT[key]]),
   );
+  return { ...form, photo_filenames: (draft.photo_filenames || []).join("\n") };
+}
+
+// The form edits photo filenames as lines of text; the API stores an ordered list.
+function parsePhotoFilenames(text) {
+  return text.split("\n").map((name) => name.trim()).filter(Boolean);
 }
 
 function GrantTemplate({ organizationType = "nonprofit", clientId }) {
@@ -126,7 +133,12 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
     setStatusMessage("");
     setSaving(true);
 
-    const payload = { ...grantData, deadline: grantData.deadline || null, client: clientId };
+    const payload = {
+      ...grantData,
+      deadline: grantData.deadline || null,
+      photo_filenames: parsePhotoFilenames(grantData.photo_filenames),
+      client: clientId,
+    };
 
     try {
       if (editingId) {
@@ -270,6 +282,7 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
     ["Planned Activities", grantData.planned_activities],
     ["Budget Summary", grantData.budget_summary],
     ["Evaluation Plan", grantData.evaluation_plan],
+    ["Photos", parsePhotoFilenames(grantData.photo_filenames).join(", ") || "None"],
   ];
 
   return (
@@ -391,6 +404,19 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 {...fieldA11y("evaluation_plan")}
               />
             </div>
+
+            <div className="form-group">
+              <label htmlFor="photo_filenames">Photo Filenames</label>
+              <textarea
+                placeholder={"front.jpg\nback.jpg"}
+                rows="3"
+                {...fieldA11y("photo_filenames")}
+                aria-describedby="photo-hint"
+              />
+              <span id="photo-hint" className="field-hint">
+                Optional. Enter one filename per line. Only the names are saved, not the image files.
+              </span>
+            </div>
           </>
         )}
 
@@ -476,12 +502,25 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 )}
               </p>
 
+              <div className="draft-photos">
+                <strong>Photos</strong>
+                {draft.photo_filenames?.length > 0 ? (
+                  <ol>
+                    {draft.photo_filenames.map((name, index) => (
+                      <li key={`${index}-${name}`}>{name}</li>
+                    ))}
+                  </ol>
+                ) : (
+                  <span> None</span>
+                )}
+              </div>
+
               <div className="form-group compact">
                 <label htmlFor={`status-${draft.id}`}>Status</label>
                 <select
                   id={`status-${draft.id}`}
                   value={draft.status}
-                  disabled={saving || ["escalated", "resolved"].includes(draft.status)}
+                  disabled={saving || LOCKED_STATUSES.includes(draft.status)}
                   onChange={(e) => handleStatusChange(draft, e.target.value)}
                 >
                   {!GRANT_STATUSES.some((option) => option.value === draft.status) && (
@@ -512,7 +551,7 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 type="button"
                 onClick={() => handleUndoRedo(draft, "undo")}
                 className="secondary-btn"
-                disabled={saving || draft.status === "escalated"}
+                disabled={saving || LOCKED_STATUSES.includes(draft.status)}
               >
                 Undo
               </button>
@@ -520,7 +559,7 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 type="button"
                 onClick={() => handleUndoRedo(draft, "redo")}
                 className="secondary-btn"
-                disabled={saving || draft.status === "escalated"}
+                disabled={saving || LOCKED_STATUSES.includes(draft.status)}
               >
                 Redo
               </button>
@@ -529,7 +568,7 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
                 onClick={() => handleEdit(draft)}
                 className="secondary-btn"
                 aria-label={`Edit draft ${draft.grant_title}`}
-                disabled={["escalated", "resolved"].includes(draft.status)}
+                disabled={LOCKED_STATUSES.includes(draft.status)}
               >
                 Edit Draft
               </button>

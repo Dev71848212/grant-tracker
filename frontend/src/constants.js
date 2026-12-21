@@ -31,6 +31,9 @@ export const GRANT_STATUSES = [
   { value: "declined", label: "Declined" },
 ];
 
+// Statuses an administrator controls. The API refuses changes to these grants.
+export const LOCKED_STATUSES = ["escalated", "resolved"];
+
 export const organizationLabel = (value) =>
   ORGANIZATION_TYPES.find((type) => type.value === value)?.label || "Other";
 

@@ -51,6 +51,24 @@ def grant_queryset():
     )
 
 
+def reject_if_locked(grant, user):
+    """Block API changes to escalated and resolved grants.
+
+    Staff are blocked too, so a locked status never enters the Undo/Redo
+    history. Staff resolve through the resolve endpoint and can reopen a
+    grant in Django Admin.
+    """
+    if grant.status not in GrantDraft.LOCKED_STATUSES:
+        return
+    if not user.is_staff:
+        raise PermissionDenied(
+            "Only an administrator may change an escalated or resolved grant."
+        )
+    if grant.status == GrantDraft.STATUS_ESCALATED:
+        raise ValidationError({"status": "Use the dedicated resolve endpoint."})
+    raise ValidationError({"status": "Reopen this grant in Django Admin first."})
+
+
 # ---------------------------------------------------------------------------
 # Client profiles (IR1, IR2)
 # ---------------------------------------------------------------------------
@@ -63,6 +81,15 @@ class ClientProfileListCreateView(generics.ListCreateAPIView):
 class ClientProfileDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = ClientProfile.objects.all()
     serializer_class = ClientProfileSerializer
+
+    def perform_destroy(self, instance):
+        # Deleting a client cascades to its grants and their notifications.
+        locked = instance.grant_drafts.filter(
+            status__in=GrantDraft.LOCKED_STATUSES
+        ).first()
+        if locked is not None:
+            reject_if_locked(locked, self.request.user)
+        instance.delete()
 
 
 # ---------------------------------------------------------------------------
@@ -106,19 +133,11 @@ class GrantDraftDetailView(generics.RetrieveUpdateDestroyAPIView):
         return grant_queryset()
 
     def update(self, request, *args, **kwargs):
-        grant = self.get_object()
-        if grant.status == GrantDraft.STATUS_ESCALATED:
-            if not request.user.is_staff:
-                raise PermissionDenied("Only an administrator may resolve this grant.")
-            raise ValidationError({"status": "Use the dedicated resolve endpoint."})
+        reject_if_locked(self.get_object(), request.user)
         return super().update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
-        grant = self.get_object()
-        if grant.status == GrantDraft.STATUS_ESCALATED:
-            if not request.user.is_staff:
-                raise PermissionDenied("Only an administrator may resolve this grant.")
-            raise ValidationError({"status": "Resolve the escalation first."})
+        reject_if_locked(self.get_object(), request.user)
         return super().destroy(request, *args, **kwargs)
 
 
@@ -390,10 +409,7 @@ class GrantUndoView(APIView):
             grant = get_object_or_404(
                 GrantDraft.objects.select_for_update(), pk=pk
             )
-            if grant.status == GrantDraft.STATUS_ESCALATED:
-                if not request.user.is_staff:
-                    raise PermissionDenied("Only an administrator may resolve this grant.")
-                raise ValidationError({"status": "Resolve the escalation first."})
+            reject_if_locked(grant, request.user)
 
             previous = (
                 GrantRevision.objects.filter(grant=grant, stack="undo")
@@ -459,10 +475,7 @@ class GrantRedoView(APIView):
             grant = get_object_or_404(
                 GrantDraft.objects.select_for_update(), pk=pk
             )
-            if grant.status == GrantDraft.STATUS_ESCALATED:
-                if not request.user.is_staff:
-                    raise PermissionDenied("Only an administrator may resolve this grant.")
-                raise ValidationError({"status": "Resolve the escalation first."})
+            reject_if_locked(grant, request.user)
 
             next_revision = (
                 GrantRevision.objects.filter(grant=grant, stack="redo")

@@ -54,6 +54,8 @@ class GrantDraft(models.Model):
     ACTIVE_STATUSES = [STATUS_RESEARCHING, STATUS_DRAFTING]
     # Statuses where a decision has been made, so the deadline no longer matters.
     CLOSED_STATUSES = [STATUS_AWARDED, STATUS_DECLINED, STATUS_RESOLVED]
+    # Statuses an administrator controls. These grants are read-only in the API.
+    LOCKED_STATUSES = [STATUS_ESCALATED, STATUS_RESOLVED]
 
     client = models.ForeignKey(
         ClientProfile,
