@@ -61,6 +61,7 @@ class GrantDraft(models.Model):
     planned_activities = models.TextField()
     budget_summary = models.TextField()
     evaluation_plan = models.TextField()
+    photo_filenames = models.JSONField(default=list, blank=True)
 
     deadline = models.DateField(null=True, blank=True)
     status = models.CharField(

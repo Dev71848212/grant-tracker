@@ -16,6 +16,7 @@ class GrantSnapshot:
     planned_activities: str
     budget_summary: str
     evaluation_plan: str
+    photo_filenames: tuple[str, ...] = ()
 
 
 class GrantDraftEditor:
@@ -33,6 +34,7 @@ class GrantDraftEditor:
         self.planned_activities = ""
         self.budget_summary = budget
         self.evaluation_plan = ""
+        self.photo_filenames = ()
 
         self.edit(**fields)
 
@@ -56,10 +58,12 @@ class GrantDraftEditor:
         for field, value in changes.items():
             if field not in self.FIELDS:
                 raise ValueError(f"Unknown grant field: {field}")
+            if field == "photo_filenames":
+                value = tuple(value)
             setattr(self, field, value)
 
     def save(self):
-        """Capture all nine editable fields."""
+        """Capture all editable fields, including photo filenames."""
         return GrantSnapshot(
             **{field: getattr(self, field) for field in self.FIELDS}
         )
@@ -70,7 +74,10 @@ class GrantDraftEditor:
             raise TypeError("Expected a GrantSnapshot")
 
         for field in self.FIELDS:
-            setattr(self, field, getattr(snapshot, field))
+            value = getattr(snapshot, field)
+            if field == "photo_filenames":
+                value = tuple(value)
+            setattr(self, field, value)
 
 
 class EditHistory:

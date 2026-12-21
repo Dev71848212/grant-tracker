@@ -54,6 +54,7 @@ class GrantDraftSerializer(serializers.ModelSerializer):
             planned_activities=instance.planned_activities,
             budget_summary=instance.budget_summary,
             evaluation_plan=instance.evaluation_plan,
+            photo_filenames=instance.photo_filenames,
         )
 
         snapshot = editor.save()

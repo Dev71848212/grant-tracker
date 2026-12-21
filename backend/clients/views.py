@@ -302,6 +302,8 @@ class GrantUndoView(APIView):
                 value = getattr(editor, field)
                 if field == "deadline":
                     value = date.fromisoformat(value) if value else None
+                elif field == "photo_filenames":
+                    value = list(value)
                 setattr(grant, field, value)
 
             grant.save()
@@ -361,6 +363,8 @@ class GrantRedoView(APIView):
                 value = getattr(editor, field)
                 if field == "deadline":
                     value = date.fromisoformat(value) if value else None
+                elif field == "photo_filenames":
+                    value = list(value)
                 setattr(grant, field, value)
 
             grant.save()
