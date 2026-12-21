@@ -53,6 +53,7 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
   const [invalidField, setInvalidField] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const [savedDrafts, setSavedDrafts] = useState([]);
   const [draftsLoading, setDraftsLoading] = useState(true);
@@ -145,6 +146,29 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleExport = async () => {
+    setError("");
+    setStatusMessage("");
+    setExporting(true);
+    try {
+      const exported = await api.exportGrants(clientId);
+      const file = new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" });
+      const downloadUrl = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = `grant-tracker-client-${clientId}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      setStatusMessage(`Exported ${exported.count} grant record(s) as JSON.`);
+    } catch (err) {
+      setError(`Could not export grants. ${err.message}`);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -398,6 +422,14 @@ function GrantTemplate({ organizationType = "nonprofit", clientId }) {
       <div className="drafts-header">
         <h2>Saved Grant Drafts</h2>
         <div className="gold-line"></div>
+        <button
+          type="button"
+          className="secondary-btn"
+          onClick={handleExport}
+          disabled={exporting || !clientId}
+        >
+          {exporting ? "Exporting..." : "Export JSON"}
+        </button>
       </div>
 
       {draftsLoading ? (

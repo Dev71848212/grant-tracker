@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
@@ -100,6 +101,45 @@ class GrantDraftDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return grant_queryset()
+
+
+class GrantJSONExportView(APIView):
+    """GET /api/grants/export/?client=<id> -- download-safe JSON for one client.
+
+    This is client FILTERING, not authentication/authorization. The current
+    student application's API has no user ownership enforcement.
+    """
+
+    def get(self, request):
+        client_id = parse_positive_int(request.query_params.get("client"), "client")
+        if not client_id:
+            raise ValidationError({"client": "A positive client ID is required."})
+        get_object_or_404(ClientProfile, pk=client_id)
+
+        grants = GrantDraft.objects.filter(client_id=client_id).order_by("id")
+        records = [
+            {
+                "id": grant.id,
+                "client": grant.client_id,
+                "grant_title": grant.grant_title,
+                "deadline": grant.deadline.isoformat() if grant.deadline else None,
+                "status": grant.status,
+                "problem_statement": grant.problem_statement,
+                "goals": grant.goals,
+                "target_population": grant.target_population,
+                "planned_activities": grant.planned_activities,
+                "budget_summary": grant.budget_summary,
+                "evaluation_plan": grant.evaluation_plan,
+                "photo_filenames": list(grant.photo_filenames or []),
+                "created_at": grant.created_at.isoformat(),
+                "updated_at": grant.updated_at.isoformat(),
+            }
+            for grant in grants
+        ]
+        return JsonResponse(
+            {"schema_version": 1, "client": client_id, "count": len(records), "grants": records},
+            json_dumps_params={"indent": 2},
+        )
 
 
 class UpcomingDeadlinesView(generics.ListAPIView):
