@@ -1,0 +1,14 @@
+Name                                Stmts   Miss  Cover
+-------------------------------------------------------
+clients/__init__.py                     0      0   100%
+clients/admin.py                       23      0   100%
+clients/apps.py                         3      0   100%
+clients/deadline_strategy.py           25      0   100%
+clients/grant_memento.py               74      6    92%
+clients/grant_template_factory.py      34      3    91%
+clients/models.py                      72      4    94%
+clients/serializers.py                 55      2    96%
+clients/urls.py                         3      0   100%
+clients/views.py                      162      4    98%
+-------------------------------------------------------
+TOTAL                                 451     19    96%

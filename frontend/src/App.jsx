@@ -1,253 +1,268 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import GrantTemplate from "./GrantTemplate";
+import Message from "./components/Message";
+import { api } from "./api";
+import { useClients } from "./ClientContext";
+import { ORGANIZATION_TYPES, organizationLabel } from "./constants";
 import "./App.css";
 
+const EMPTY_PROFILE = {
+  organization_name: "",
+  organization_type: "",
+  mission: "",
+  target_population: "",
+  contact_name: "",
+  contact_email: "",
+};
+
 function App() {
-  const [formData, setFormData] = useState({
-    organization_name: "",
-    organization_type: "",
-    mission: "",
-    target_population: "",
-    contact_name: "",
-    contact_email: "",
-  });
+  const { clients, selectedClient, selectClient, addClient, loading, error: loadError } =
+    useClients();
 
+  const [formData, setFormData] = useState(EMPTY_PROFILE);
+  const [showForm, setShowForm] = useState(false);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [saving, setSaving] = useState(false);
 
-  const [clientId, setClientId] = useState(() => {
-    return Number(localStorage.getItem("clientId")) || null;
-  });
+  // Show the form straight away when there are no profiles yet.
+  const formVisible = showForm || (!loading && clients.length === 0);
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+    setFieldErrors((current) => ({ ...current, [e.target.name]: undefined }));
     setMessage("");
+    setError("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSaving(true);
+    setMessage("");
+    setError("");
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/clients/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(formData),
-      });
-
-      if (!response.ok) {
-        setMessage("Something went wrong.");
-        return;
-      }
-
-      const data = await response.json();
-
-      setClientId(data.id);
-
-      localStorage.setItem("clientId", data.id);
-
-      setMessage("Client profile created successfully!");
-    } catch (error) {
-      console.error(error);
-      setMessage("Could not connect to the backend.");
+      const created = await api.createClient(formData);
+      addClient(created);
+      setFormData(EMPTY_PROFILE);
+      setShowForm(false);
+      setFieldErrors({});
+      setMessage(`Client profile "${created.organization_name}" created successfully!`);
+    } catch (err) {
+      setFieldErrors(err.details || {});
+      setError(err.message || "Something went wrong.");
+    } finally {
+      setSaving(false);
     }
   };
 
-  return (
-    <div className="app-shell">
-      {/* =========================
-          TOP NAVIGATION
-      ========================== */}
-      <header className="topbar">
-        <div className="brand">
-          <div className="logo-box">G</div>
+  const fieldProps = (name) => ({
+    id: name,
+    name,
+    value: formData[name],
+    onChange: handleChange,
+    required: true,
+    "aria-invalid": fieldErrors[name] ? "true" : undefined,
+    "aria-describedby": fieldErrors[name] ? `${name}-error` : undefined,
+  });
 
-          <div className="brand-text">
-            <h1>Grant Tracker</h1>
-            <span>Funding Management Platform</span>
+  const fieldError = (name) =>
+    fieldErrors[name] ? (
+      <span id={`${name}-error`} className="field-error">
+        {[].concat(fieldErrors[name]).join(" ")}
+      </span>
+    ) : null;
+
+  return (
+    <>
+      {/* =========================
+          HERO
+      ========================== */}
+      <section className="hero">
+        <span className="hero-label">Nonprofit Funding Platform</span>
+
+        <h1>Turn ideas into funded projects.</h1>
+
+        <p>
+          Create organization profiles, prepare guided grant applications, save drafts, track
+          deadlines, and manage reporting from one organized workspace.
+        </p>
+      </section>
+
+      {/* =========================
+          CLIENT PROFILE
+      ========================== */}
+      <section className="card" aria-labelledby="profile-heading">
+        <div className="card-heading">
+          <div>
+            <h2 id="profile-heading">Client Profile</h2>
+            <div className="gold-line"></div>
+
+            <p>Choose a saved organization or add a new one before starting a grant application.</p>
           </div>
         </div>
 
-        <Link to="/tooling" className="status-pill tooling-link">
-          Project Resources
-        </Link>
-      </header>
+        <Message type="error">{loadError}</Message>
 
-      <main className="page-container">
-        {/* =========================
-            HERO
-        ========================== */}
-        <section className="hero">
-          <span className="hero-label">Nonprofit Funding Platform</span>
-
-          <h2>Turn ideas into funded projects.</h2>
-
-          <p>
-            Create organization profiles, prepare guided grant applications,
-            save drafts, and manage the grant process from one organized
-            workspace.
-          </p>
-        </section>
-
-        {/* =========================
-            CLIENT PROFILE
-        ========================== */}
-        <section className="card">
-          <div className="card-heading">
-            <div>
-              <h2>Create Client Profile</h2>
-              <div className="gold-line"></div>
-
-              <p>
-                Add your organization information before beginning a grant
-                application.
-              </p>
+        {clients.length > 0 && (
+          <div className="profile-picker">
+            <div className="form-group">
+              <label htmlFor="client-select">Saved organizations</label>
+              <select
+                id="client-select"
+                value={selectedClient?.id || ""}
+                onChange={(e) => {
+                  selectClient(e.target.value);
+                  setMessage("");
+                }}
+              >
+                <option value="">Select an organization</option>
+                {clients.map((client) => (
+                  <option key={client.id} value={client.id}>
+                    {client.organization_name} ({organizationLabel(client.organization_type)})
+                  </option>
+                ))}
+              </select>
             </div>
-          </div>
 
-          <form onSubmit={handleSubmit}>
+            <button
+              type="button"
+              className="secondary-btn"
+              aria-expanded={formVisible}
+              aria-controls="new-profile-form"
+              onClick={() => setShowForm((value) => !value)}
+            >
+              {formVisible ? "Cancel new profile" : "+ New client profile"}
+            </button>
+          </div>
+        )}
+
+        {selectedClient && !formVisible && (
+          <dl className="profile-summary">
+            <div>
+              <dt>Organization</dt>
+              <dd>{selectedClient.organization_name}</dd>
+            </div>
+            <div>
+              <dt>Type</dt>
+              <dd>{organizationLabel(selectedClient.organization_type)}</dd>
+            </div>
+            <div>
+              <dt>Contact</dt>
+              <dd>
+                {selectedClient.contact_name} · {selectedClient.contact_email}
+              </dd>
+            </div>
+            <div className="full-width">
+              <dt>Mission</dt>
+              <dd>{selectedClient.mission}</dd>
+            </div>
+          </dl>
+        )}
+
+        {formVisible && (
+          <form id="new-profile-form" onSubmit={handleSubmit}>
             <div className="form-grid">
               <div className="form-group">
                 <label htmlFor="organization_name">Organization Name</label>
-
                 <input
-                  id="organization_name"
                   type="text"
-                  name="organization_name"
                   placeholder="Example: Detroit Youth Foundation"
-                  value={formData.organization_name}
-                  onChange={handleChange}
-                  required
+                  maxLength={200}
+                  {...fieldProps("organization_name")}
                 />
+                {fieldError("organization_name")}
               </div>
 
               <div className="form-group">
                 <label htmlFor="organization_type">Organization Type</label>
-
-                <select
-                  id="organization_type"
-                  name="organization_type"
-                  value={formData.organization_type}
-                  onChange={handleChange}
-                  required
-                >
+                <select {...fieldProps("organization_type")}>
                   <option value="">Select organization type</option>
-                  <option value="nonprofit">Nonprofit</option>
-                  <option value="community">Community Organization</option>
-                  <option value="student">Student Organization</option>
-                  <option value="education">Education Program</option>
-                  <option value="youth">Youth Program</option>
-                  <option value="other">Other</option>
+                  {ORGANIZATION_TYPES.map((type) => (
+                    <option key={type.value} value={type.value}>
+                      {type.label}
+                    </option>
+                  ))}
                 </select>
+                {fieldError("organization_type")}
               </div>
 
               <div className="form-group full-width">
                 <label htmlFor="mission">Organization Mission</label>
-
                 <textarea
-                  id="mission"
-                  name="mission"
                   placeholder="Describe the organization's mission..."
-                  value={formData.mission}
-                  onChange={handleChange}
                   rows="4"
-                  required
+                  {...fieldProps("mission")}
                 />
+                {fieldError("mission")}
               </div>
 
               <div className="form-group full-width">
                 <label htmlFor="target_population">Target Population</label>
-
                 <textarea
-                  id="target_population"
-                  name="target_population"
                   placeholder="Who does your organization serve?"
-                  value={formData.target_population}
-                  onChange={handleChange}
                   rows="3"
-                  required
+                  {...fieldProps("target_population")}
                 />
+                {fieldError("target_population")}
               </div>
 
               <div className="form-group">
                 <label htmlFor="contact_name">Contact Name</label>
-
-                <input
-                  id="contact_name"
-                  type="text"
-                  name="contact_name"
-                  placeholder="Full name"
-                  value={formData.contact_name}
-                  onChange={handleChange}
-                  required
-                />
+                <input type="text" placeholder="Full name" maxLength={100} {...fieldProps("contact_name")} />
+                {fieldError("contact_name")}
               </div>
 
               <div className="form-group">
                 <label htmlFor="contact_email">Contact Email</label>
-
                 <input
-                  id="contact_email"
                   type="email"
-                  name="contact_email"
                   placeholder="name@example.com"
-                  value={formData.contact_email}
-                  onChange={handleChange}
-                  required
+                  autoComplete="email"
+                  {...fieldProps("contact_email")}
                 />
+                {fieldError("contact_email")}
               </div>
             </div>
 
             <div className="button-row">
-              <button type="submit" className="primary-btn">
-                Create Client Profile
+              <button type="submit" className="primary-btn" disabled={saving}>
+                {saving ? "Saving..." : "Create Client Profile"}
               </button>
             </div>
           </form>
-
-          {message && (
-            <div
-              className={
-                message.includes("successfully")
-                  ? "success-message"
-                  : "error-message"
-              }
-            >
-              {message}
-            </div>
-          )}
-        </section>
-
-        {/* =========================
-            GRANT APPLICATION
-        ========================== */}
-        {clientId ? (
-          <GrantTemplate
-            organizationType={formData.organization_type || "nonprofit"}
-            clientId={clientId}
-          />
-        ) : (
-          <section className="card">
-            <div className="card-heading">
-              <div>
-                <h2>Guided Grant Application</h2>
-                <div className="gold-line"></div>
-
-                <p>
-                  Create a client profile first to begin a guided grant
-                  application.
-                </p>
-              </div>
-            </div>
-          </section>
         )}
-      </main>
-    </div>
+
+        <Message type="error">{error}</Message>
+        <Message>{message}</Message>
+      </section>
+
+      {/* =========================
+          GRANT APPLICATION
+      ========================== */}
+      {selectedClient ? (
+        <GrantTemplate
+          key={selectedClient.id}
+          organizationType={selectedClient.organization_type}
+          clientId={selectedClient.id}
+        />
+      ) : (
+        <section className="card" aria-labelledby="grant-placeholder-heading">
+          <div className="card-heading">
+            <div>
+              <h2 id="grant-placeholder-heading">Guided Grant Application</h2>
+              <div className="gold-line"></div>
+              <p>
+                {loading
+                  ? "Loading saved organizations..."
+                  : "Select or create a client profile to begin a guided grant application."}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+    </>
   );
 }
 

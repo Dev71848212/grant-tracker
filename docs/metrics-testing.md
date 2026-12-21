@@ -185,3 +185,29 @@ The development workflow for defects is:
 To Do → In Progress → In Review → Done
 
 Testing results and defects are tracked through the Team 3 Jira project.
+
+---
+
+## Automated Tests
+
+Metrics 1–5 are implemented as automated tests in `backend/clients/tests/`. Each test follows the pseudocode above: it counts attempts and successes, calculates the percentage, prints the result and fails if the result is below the target.
+
+| Metric | Test file | How "refresh" is checked |
+| --- | --- | --- |
+| 1 – Grant Draft Save Success Rate | `test_metric1_draft_save.py` | Saved draft is requested again from the API and compared field by field |
+| 2 – Grant Deadline Tracking Accuracy | `test_metric2_deadlines.py` | Saved deadline is reloaded and checked in the upcoming-deadlines view |
+| 3 – Application Status Tracking Accuracy | `test_metric3_status.py` | Each of the five statuses is saved, then reloaded |
+| 4 – Reporting Requirement Completion Accuracy | `test_metric4_reporting.py` | Requirement is marked complete, then reloaded |
+| 5 – Application Page Load Performance | `test_metric5_performance.py` and `frontend/scripts/measure-load.mjs` | API calls for each page are timed with 300 grants of test data; the browser script times full page loads |
+
+The Jira tickets list different targets for the same metrics (95%, 99% and 100%). The automated tests use the strictest target, 100%. The values are kept in one place, `backend/clients/tests/helpers.py`.
+
+Run the backend tests:
+
+    cd backend
+    python manage.py test clients -v 2
+
+Run the browser page-load test (backend and frontend running):
+
+    cd frontend
+    npm run measure

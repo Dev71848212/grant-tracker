@@ -249,6 +249,16 @@ The workflow is:
 4. Select **Update Grant Draft**.
 5. Verify that the updated information remains saved.
 
+### Undoing and Redoing a Grant Edit
+
+1. Open the **Saved Grant Drafts** section.
+2. Select **Edit Draft** on a saved grant.
+3. Change the information and select **Update Grant Draft**.
+4. Select **Undo** on the saved grant to restore the previous saved version.
+5. Select **Redo** if you want to apply the change again.
+
+Undo and Redo help users recover from mistakes without having to retype their grant information. Previous versions are stored in the database.
+
 ### Tracking Grants
 
 Users can record grant deadlines and monitor the current application status.
