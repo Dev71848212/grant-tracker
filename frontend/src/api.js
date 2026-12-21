@@ -55,6 +55,7 @@ export const api = {
   updateClient: (id, data) => request(`/clients/${id}/`, { method: "PATCH", body: data }),
 
   listGrants: (params) => request("/grants/", { params }),
+  exportGrants: (clientId) => request("/grants/export/", { params: { client: clientId } }),
   undoGrant: (id) => request(`/grants/${id}/undo/`, { method: "POST" }),
   redoGrant: (id) => request(`/grants/${id}/redo/`, { method: "POST" }),
   createGrant: (data) => request("/grants/", { method: "POST", body: data }),
