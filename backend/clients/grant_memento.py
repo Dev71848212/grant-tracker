@@ -1,7 +1,8 @@
 
 """Memento pattern for Grant Tracker draft editing."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import date
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,26 @@ class GrantDraftEditor:
             if field == "photo_filenames":
                 value = tuple(value)
             setattr(self, field, value)
+
+    @classmethod
+    def serialize_grant(cls, grant):
+        """Capture a draft in the existing GrantRevision JSON format."""
+        values = {field: getattr(grant, field) for field in cls.FIELDS}
+        values["deadline"] = grant.deadline.isoformat() if grant.deadline else ""
+        return asdict(cls(**values).save())
+
+    @classmethod
+    def restore_grant(cls, grant, payload):
+        """Apply a stored revision, including older snapshots without photos."""
+        editor = cls()
+        editor.restore(GrantSnapshot(**payload))
+        for field in cls.FIELDS:
+            value = getattr(editor, field)
+            if field == "deadline":
+                value = date.fromisoformat(value) if value else None
+            elif field == "photo_filenames":
+                value = list(value)
+            setattr(grant, field, value)
 
     def save(self):
         """Capture all editable fields, including photo filenames."""

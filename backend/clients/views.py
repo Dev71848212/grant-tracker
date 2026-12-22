@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.db import transaction
 
@@ -12,6 +12,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .grant_history import PersistentEditHistory
 from .models import AdminNotification, ClientProfile, GrantDraft, ReportingRequirement
 from .deadline_strategy import ReminderService
 from .grant_template_factory import get_template_creator
@@ -397,132 +398,25 @@ class ReportingRequirementCompleteView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-class GrantUndoView(APIView):
-    """Restore the latest saved grant revision."""
-
+class GrantHistoryView(APIView):
+    @transaction.atomic
     def post(self, request, pk):
-        from django.db import transaction
-        from .models import GrantRevision
-        from .grant_memento import GrantDraftEditor, GrantSnapshot
-
-        with transaction.atomic():
-            grant = get_object_or_404(
-                GrantDraft.objects.select_for_update(), pk=pk
+        grant = get_object_or_404(GrantDraft.objects.select_for_update(), pk=pk)
+        reject_if_locked(grant, request.user)
+        if not self.action(PersistentEditHistory(grant)):
+            return Response(
+                {"detail": f"Nothing to {self.action.__name__}."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-            reject_if_locked(grant, request.user)
-
-            previous = (
-                GrantRevision.objects.filter(grant=grant, stack="undo")
-                .order_by("-created_at", "-id")
-                .first()
-            )
-
-            if previous is None:
-                return Response(
-                    {"detail": "Nothing to undo."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            editor = GrantDraftEditor(
-                **{
-                    field: (
-                        getattr(grant, field).isoformat()
-                        if field == "deadline" and getattr(grant, field)
-                        else getattr(grant, field) or ""
-                        if field == "deadline"
-                        else getattr(grant, field)
-                    )
-                    for field in GrantDraftEditor.FIELDS
-                }
-            )
-
-            current_snapshot = editor.save()
-
-            GrantRevision.objects.create(
-                grant=grant,
-                stack="redo",
-                snapshot={
-                    field: getattr(current_snapshot, field)
-                    for field in editor.FIELDS
-                },
-            )
-
-            editor.restore(GrantSnapshot(**previous.snapshot))
-
-            for field in editor.FIELDS:
-                value = getattr(editor, field)
-                if field == "deadline":
-                    value = date.fromisoformat(value) if value else None
-                elif field == "photo_filenames":
-                    value = list(value)
-                setattr(grant, field, value)
-
-            grant.save()
-            previous.delete()
-
         return Response(GrantDraftSerializer(grant).data)
 
 
-class GrantRedoView(APIView):
-    """Reapply the latest undone grant revision."""
+class GrantUndoView(GrantHistoryView):
+    action = staticmethod(PersistentEditHistory.undo)
 
-    def post(self, request, pk):
-        from django.db import transaction
-        from .models import GrantRevision
-        from .grant_memento import GrantDraftEditor, GrantSnapshot
 
-        with transaction.atomic():
-            grant = get_object_or_404(
-                GrantDraft.objects.select_for_update(), pk=pk
-            )
-            reject_if_locked(grant, request.user)
-
-            next_revision = (
-                GrantRevision.objects.filter(grant=grant, stack="redo")
-                .order_by("-created_at", "-id")
-                .first()
-            )
-
-            if next_revision is None:
-                return Response(
-                    {"detail": "Nothing to redo."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            current = {
-                field: (
-                    grant.deadline.isoformat()
-                    if grant.deadline else ""
-                ) if field == "deadline" else getattr(grant, field)
-                for field in GrantDraftEditor.FIELDS
-            }
-
-            editor = GrantDraftEditor(**current)
-            current_snapshot = editor.save()
-
-            GrantRevision.objects.create(
-                grant=grant,
-                stack="undo",
-                snapshot={
-                    field: getattr(current_snapshot, field)
-                    for field in editor.FIELDS
-                },
-            )
-
-            editor.restore(GrantSnapshot(**next_revision.snapshot))
-
-            for field in editor.FIELDS:
-                value = getattr(editor, field)
-                if field == "deadline":
-                    value = date.fromisoformat(value) if value else None
-                elif field == "photo_filenames":
-                    value = list(value)
-                setattr(grant, field, value)
-
-            grant.save()
-            next_revision.delete()
-
-        return Response(GrantDraftSerializer(grant).data)
+class GrantRedoView(GrantHistoryView):
+    action = staticmethod(PersistentEditHistory.redo)
 
 
 class GrantTemplateInfoView(APIView):
